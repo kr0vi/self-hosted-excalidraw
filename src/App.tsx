@@ -4,7 +4,7 @@ import type { AppState, ExcalidrawImperativeAPI, LibraryItems, UIOptions } from 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CLIENT_ID, type Kind, type ServerEvent, type Tree, api, boardPath, joinId, nameOf, parentOf } from "./api";
 import { type BoardActions, BoardsPanel } from "./BoardsPanel";
-import { BoardsIcon } from "./icons";
+import { PanelLeftIcon } from "./icons";
 import { BoardSession, SIDEBAR_PX, type SaveStatus } from "./session";
 import { freeName } from "./tree";
 
@@ -105,10 +105,32 @@ export function App() {
   const excalidrawRef = useRef<ExcalidrawImperativeAPI | null>(null);
   const openSeq = useRef(0);
   const booted = useRef(false);
-  const sidebarOpen = useRef(prefs.get("boards.open") !== "false" && !isNarrow());
+  // Sidebar open/close animation state (app.css): Excalidraw mounts/unmounts the
+  // panel instantly, so closing is delayed by the exit slide (see toggleBoards).
+  const [sidebarOpen, setSidebarOpen] = useState(() => prefs.get("boards.open") !== "false" && !isNarrow());
+  const [sidebarClosing, setSidebarClosing] = useState(false);
+  const [sidebarAnimateIn, setSidebarAnimateIn] = useState(false);
+  const toggleBoardsRef = useRef<() => void>(() => {});
+  const closeTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const animInTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const wrapperAnimTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const [theme, setTheme] = useState<AppState["theme"]>(
     () => (prefs.get("theme") as AppState["theme"] | null) ?? (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"),
   );
+  // Ctrl/Cmd-K: open the Boards sidebar and focus its search (consumed by BoardsPanel).
+  const [focusSearch, setFocusSearch] = useState(false);
+  const clearFocusSearch = useCallback(() => setFocusSearch(false), []);
+  // Stable ref callback: select the whole name when the rename input mounts.
+  const focusAndSelectBoardName = useCallback((el: HTMLInputElement | null) => {
+    if (el) {
+      el.focus();
+      el.select();
+    }
+  }, []);
+  // Board-name button (top-left, after the menu): click turns it into a rename input.
+  const [renamingBoard, setRenamingBoard] = useState(false);
+  const [draftBoardName, setDraftBoardName] = useState("");
+  const renameCancelled = useRef(false);
 
   useHandleLibrary({ excalidrawAPI: excalidraw, adapter: libraryAdapter });
 
@@ -148,6 +170,10 @@ export function App() {
   const open = useCallback(
     async (id: string, how: "push" | "replace" | "none" = "push") => {
       if (sessionRef.current?.id === id) return;
+      // A pending animated close must not fire against the next board's editor.
+      clearTimeout(closeTimer.current);
+      setSidebarClosing(false);
+      setSidebarAnimateIn(false);
       const seq = ++openSeq.current;
       // Page turn: the old board slides out while the new one loads, then the new one slides in (app.css).
       const turning = sessionRef.current !== null;
@@ -171,6 +197,74 @@ export function App() {
     },
     [show],
   );
+
+  // Animated open/close for the Boards sidebar (panel keyframes in app.css):
+  // opening plays the entry slide; closing plays the exit slide first and only
+  // then asks Excalidraw to unmount the panel. The wrapper gets its `animate`
+  // class before the toggle so its width/margin transitions run (app.css).
+  const animateWrapper = useCallback(() => {
+    const w = document.querySelector(".excalidraw .layer-ui__wrapper");
+    if (!w) return;
+    w.classList.add("animate");
+    clearTimeout(wrapperAnimTimer.current);
+    wrapperAnimTimer.current = setTimeout(() => w.classList.remove("animate"), 280);
+  }, []);
+
+  const openBoards = useCallback(() => {
+    clearTimeout(closeTimer.current);
+    setSidebarClosing(false);
+    animateWrapper();
+    setSidebarAnimateIn(true);
+    clearTimeout(animInTimer.current);
+    animInTimer.current = setTimeout(() => setSidebarAnimateIn(false), 260);
+    excalidrawRef.current?.toggleSidebar({ name: SIDEBAR, force: true });
+  }, [animateWrapper]);
+
+  const toggleBoards = useCallback(() => {
+    if (!sidebarOpen) {
+      openBoards();
+      return;
+    }
+    if (sidebarClosing) {
+      // Second click mid-slide: abort the close.
+      clearTimeout(closeTimer.current);
+      setSidebarClosing(false);
+      return;
+    }
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      excalidrawRef.current?.toggleSidebar({ name: SIDEBAR, force: false });
+      return;
+    }
+    setSidebarClosing(true);
+    closeTimer.current = setTimeout(() => {
+      animateWrapper();
+      setSidebarClosing(false);
+      excalidrawRef.current?.toggleSidebar({ name: SIDEBAR, force: false });
+    }, 200);
+  }, [sidebarOpen, sidebarClosing, openBoards, animateWrapper]);
+
+  useEffect(() => {
+    toggleBoardsRef.current = toggleBoards;
+  });
+
+  // The sidebar header ✕ would unmount the panel instantly; intercept it in the
+  // capture phase and route it through the animated close instead.
+  useEffect(() => {
+    const sb = document.querySelector<HTMLElement>(".excalidraw .sidebar");
+    if (!sb || sb.dataset.closeWired) return;
+    sb.dataset.closeWired = "1";
+    sb.addEventListener(
+      "click",
+      (e) => {
+        if ((e.target as HTMLElement).closest(".sidebar__close")) {
+          e.preventDefault();
+          e.stopPropagation();
+          toggleBoardsRef.current();
+        }
+      },
+      true,
+    );
+  }, [session, sidebarOpen]);
 
   /** Open the most recently changed board, or make one if there are none. */
   const openRecent = useCallback(
@@ -211,6 +305,18 @@ export function App() {
       else await openRecent();
     })().catch((err) => setFatal(err instanceof Error ? err.message : String(err)));
   }, [refreshTree, open, openRecent]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        openBoards();
+        setFocusSearch(true);
+      }
+    };
+    addEventListener("keydown", onKey);
+    return () => removeEventListener("keydown", onKey);
+  }, [openBoards]);
 
   useEffect(() => {
     const onPop = () => {
@@ -307,13 +413,28 @@ export function App() {
   if (!session || !tree) return <div className="boot">{fatal ? `Could not load boards: ${fatal}` : "Loading…"}</div>;
 
   const name = nameOf(currentId ?? session.id);
+
+  const startRenameBoard = () => {
+    setDraftBoardName(name);
+    renameCancelled.current = false;
+    setRenamingBoard(true);
+  };
+  const commitRenameBoard = () => {
+    setRenamingBoard(false);
+    const next = draftBoardName.trim();
+    if (renameCancelled.current || !next || next === name) return;
+    void actions.rename("board", session.id, next);
+  };
+  // No permanent "Saved" badge: only a failed/offline save is worth interrupting for.
+  const saveFailed = status === "error" || status === "offline" || status === "gone";
+
   return (
     <div className={leaving ? "app is-leaving" : "app"} data-theme={theme}>
       <Excalidraw
         key={session.key}
         initialData={session.initialData(
-          { openSidebar: sidebarOpen.current ? { name: SIDEBAR } : null },
-          sidebarOpen.current && docked && !isNarrow() ? SIDEBAR_PX : 0,
+          { openSidebar: sidebarOpen ? { name: SIDEBAR } : null },
+          sidebarOpen && docked && !isNarrow() ? SIDEBAR_PX : 0,
         )}
         excalidrawAPI={(x) => {
           session.attach(x);
@@ -331,21 +452,56 @@ export function App() {
         name={name}
         theme={theme}
         UIOptions={UI_OPTIONS}
-        renderTopRightUI={(isMobile) => (
-          <div className="top-right">
-            <div className={`save-badge is-${status}`} title={`${currentId ?? session.id}: ${session.error || STATUS_TEXT[status]}`} role="status">
-              {!isMobile && <span className="board-name">{name}</span>}
-              <span className="dot" />
-              {!isMobile && <span>{status === "error" && session.error ? `Not saved: ${session.error}` : STATUS_TEXT[status]}</span>}
-            </div>
-            <Sidebar.Trigger name={SIDEBAR} icon={BoardsIcon} title="Boards">
-              {!isMobile && "Boards"}
-            </Sidebar.Trigger>
-          </div>
+        renderTopRightUI={() => (
+          <>
+            {saveFailed && (
+              <div className="top-right">
+                <div className={`save-badge is-${status}`} title={`${currentId ?? session.id}: ${session.error || STATUS_TEXT[status]}`} role="status">
+                  <span className="dot" />
+                  <span>{status === "error" && session.error ? `Not saved: ${session.error}` : STATUS_TEXT[status]}</span>
+                </div>
+              </div>
+            )}
+            {/* CSS moves the board name and this trigger to the top-left:
+                [boards] [menu] [board name] (app.css). A plain button (styled
+                like Excalidraw's sidebar trigger) so closing can animate first. */}
+            {renamingBoard ? (
+              <input
+                className="board-title-input"
+                value={draftBoardName}
+                style={{ width: `${Math.min(28, Math.max(10, draftBoardName.length + 2))}ch` }}
+                aria-label="Board name"
+                ref={focusAndSelectBoardName}
+                onChange={(e) => setDraftBoardName(e.target.value)}
+                onBlur={commitRenameBoard}
+                onKeyDown={(e) => {
+                  e.stopPropagation();
+                  if (e.key === "Enter") e.currentTarget.blur();
+                  if (e.key === "Escape") {
+                    renameCancelled.current = true;
+                    setRenamingBoard(false);
+                  }
+                }}
+              />
+            ) : (
+              <button type="button" className="board-title" title={name} aria-label={`Rename board ${name}`} onClick={startRenameBoard}>
+                {name}
+              </button>
+            )}
+            <button
+              type="button"
+              className={`sidebar-trigger boards-trigger${sidebarOpen ? " active" : ""}`}
+              title="Boards"
+              aria-label="Boards"
+              aria-expanded={sidebarOpen}
+              onClick={toggleBoards}>
+              {PanelLeftIcon}
+            </button>
+          </>
         )}
       >
         <MainMenu>
-          <MainMenu.Item icon={BoardsIcon} onSelect={() => excalidrawRef.current?.toggleSidebar({ name: SIDEBAR })}>
+          <MainMenu.Item icon={PanelLeftIcon} onSelect={toggleBoards}>
             Boards
           </MainMenu.Item>
           <MainMenu.Separator />
@@ -369,14 +525,21 @@ export function App() {
         </WelcomeScreen>
         <Sidebar
           name={SIDEBAR}
+          className={sidebarClosing ? "is-closing" : sidebarAnimateIn ? "animate-in" : undefined}
           docked={docked}
           onDock={(value) => {
+            animateWrapper();
             setDocked(value);
             prefs.set("boards.docked", String(value));
           }}
           onStateChange={(state) => {
-            sidebarOpen.current = state?.name === SIDEBAR;
-            if (!isNarrow()) prefs.set("boards.open", String(sidebarOpen.current));
+            const open = state?.name === SIDEBAR;
+            setSidebarOpen(open);
+            if (!open) {
+              clearTimeout(closeTimer.current);
+              setSidebarClosing(false);
+            }
+            if (!isNarrow()) prefs.set("boards.open", String(open));
           }}
         >
           <Sidebar.Header>
@@ -391,6 +554,8 @@ export function App() {
             scroll={listScroll}
             onFilter={setFilter}
             actions={actions}
+            focusSearch={focusSearch}
+            onSearchFocused={clearFocusSearch}
           />
         </Sidebar>
       </Excalidraw>

@@ -44,7 +44,7 @@ npm start            # http://localhost:3779, boards in ./data
 
 ## Boards
 
-- **Boards sidebar** (top right): create boards and folders, double-click to rename, drag onto a folder to move, search by name. Deleted boards go to `data/trash/`, not into the void.
+- **Boards sidebar** (top left, opens on the left): create boards and folders, double-click to rename, drag onto a folder to move, search by name (`Ctrl+K`). Deleted boards go to `data/trash/`, not into the void.
 - **Autosave** half a second after you stop drawing. Every board has its own URL, like `/b/Work/Architecture`.
 - **Plain files.** `data/boards/Work/Architecture.excalidraw` is exactly what Excalidraw's "Save to disk" writes: open it on excalidraw.com, keep it in git, back it up with `rsync`.
 - **Safe to share.** Two tabs, or you and an agent, can edit the same board: changes merge per element. A save can never drop elements, and earlier versions are kept in `data/history/`.

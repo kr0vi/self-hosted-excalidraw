@@ -25,7 +25,23 @@ type Props = {
   /** Scroll position of the list, kept by the caller: the panel remounts with every board. */
   scroll: { current: number };
   actions: BoardActions;
+  /** Set by the Ctrl/Cmd-K shortcut in App: focus the search box, then clear it via onSearchFocused. */
+  focusSearch: boolean;
+  onSearchFocused(): void;
 };
+
+/** "a few seconds ago", "5m ago", "3h ago", "2 days ago", else a date. */
+function timeAgo(ts: number): string {
+  const s = Math.max(0, (Date.now() - ts) / 1000);
+  if (s < 45) return "a few seconds ago";
+  const m = Math.round(s / 60);
+  if (m < 60) return `${m} minute${m === 1 ? "" : "s"} ago`;
+  const h = Math.round(m / 60);
+  if (h < 24) return `${h} hour${h === 1 ? "" : "s"} ago`;
+  const d = Math.round(h / 24);
+  if (d < 30) return `${d} day${d === 1 ? "" : "s"} ago`;
+  return new Date(ts).toLocaleDateString();
+}
 
 type Entry = { kind: Kind; id: string };
 type Draft = { kind: Kind; folder: string; initial: string };
@@ -50,7 +66,7 @@ function findFolder(root: FolderNode, id: string): FolderNode {
   return root;
 }
 
-function NameInput({ depth, icon, initial, onDone }: { depth: number; icon: ReactNode; initial: string; onDone(name: string): void }) {
+function NameInput({ depth, icon, initial, onDone, board = false }: { depth: number; icon: ReactNode; initial: string; onDone(name: string): void; board?: boolean }) {
   const ref = useRef<HTMLInputElement>(null);
   const done = useRef(false);
   useLayoutEffect(() => {
@@ -63,9 +79,9 @@ function NameInput({ depth, icon, initial, onDone }: { depth: number; icon: Reac
     onDone(value.trim());
   };
   return (
-    <div className="bp-row is-editing" style={{ paddingLeft: indent(depth) }}>
+    <div className={`bp-row is-editing${board ? " is-board" : ""}`} style={{ paddingLeft: indent(depth) }}>
       <span className="bp-chevron" />
-      <span className="bp-icon">{icon}</span>
+      {board ? <span className="bp-thumb">{icon}</span> : <span className="bp-icon">{icon}</span>}
       <input
         ref={ref}
         className="bp-input"
@@ -165,7 +181,7 @@ function EntryMenu({ menu, root, host, close, onView, onCreate, onRename, action
   );
 }
 
-export function BoardsPanel({ tree, currentId, expanded, onExpand, filter, onFilter, scroll, actions }: Props) {
+export function BoardsPanel({ tree, currentId, expanded, onExpand, filter, onFilter, scroll, actions, focusSearch, onSearchFocused }: Props) {
   const root = useMemo(() => buildTree(tree), [tree]);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [renaming, setRenaming] = useState<Entry | null>(null);
@@ -173,6 +189,25 @@ export function BoardsPanel({ tree, currentId, expanded, onExpand, filter, onFil
   const [dropTarget, setDropTarget] = useState<string | null>(null);
   const panel = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLDivElement>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
+
+  // Ctrl/Cmd-K (App): the sidebar just opened (or was already open) — focus search.
+  useEffect(() => {
+    if (focusSearch) {
+      searchRef.current?.focus();
+      searchRef.current?.select();
+      onSearchFocused();
+    }
+  }, [focusSearch, onSearchFocused]);
+
+  const allFolderIds = useMemo(() => {
+    const ids: string[] = [];
+    const walk = (node: FolderNode) => node.folders.forEach((f) => (ids.push(f.id), walk(f)));
+    walk(root);
+    return ids;
+  }, [root]);
+  const anyExpanded = allFolderIds.some((id) => expanded.has(id));
+  const toggleAllFolders = () => allFolderIds.forEach((id) => onExpand(id, !anyExpanded));
 
   // Back to where the list was before the board changed, before the first paint, then
   // make sure the open board is in view.
@@ -242,14 +277,14 @@ export function BoardsPanel({ tree, currentId, expanded, onExpand, filter, onFil
     },
   });
 
-  const row = (opts: { entry: Entry; depth: number; icon: ReactNode; label: string; chevron?: boolean; open?: boolean; meta?: ReactNode; dropFolder: string; onClick(): void; title?: string }) => {
+  const row = (opts: { entry: Entry; depth: number; icon: ReactNode; label: string; chevron?: boolean; open?: boolean; meta?: ReactNode; dropFolder: string; onClick(): void; title?: string; board?: boolean; sub?: string }) => {
     const { entry, depth } = opts;
     if (renaming?.kind === entry.kind && renaming.id === entry.id) {
-      return <NameInput key={`${entry.kind}:${entry.id}`} depth={depth} icon={opts.icon} initial={opts.label} onDone={commitRename} />;
+      return <NameInput key={`${entry.kind}:${entry.id}`} depth={depth} icon={opts.icon} initial={opts.label} onDone={commitRename} board={opts.board} />;
     }
     const active = entry.kind === "board" && entry.id === currentId;
     const isMenu = menu?.entry.id === entry.id && menu.entry.kind === entry.kind;
-    const classes = ["bp-row", active && "is-active", isMenu && "is-menu", entry.kind === "folder" && dropTarget === entry.id && "is-drop"];
+    const classes = ["bp-row", active && "is-active", isMenu && "is-menu", opts.board && "is-board", entry.kind === "folder" && "is-folder", entry.kind === "folder" && dropTarget === entry.id && "is-drop"];
     return (
       <div
         key={`${entry.kind}:${entry.id}`}
@@ -263,8 +298,11 @@ export function BoardsPanel({ tree, currentId, expanded, onExpand, filter, onFil
         {...drop(opts.dropFolder)}
       >
         <span className={`bp-chevron${opts.open ? " is-open" : ""}`}>{opts.chevron && ChevronIcon}</span>
-        <span className="bp-icon">{opts.icon}</span>
-        <span className="bp-name">{opts.label}</span>
+        {opts.board ? <span className="bp-thumb">{opts.icon}</span> : <span className="bp-icon">{opts.icon}</span>}
+        <span className="bp-rowtext">
+          <span className="bp-name">{opts.label}</span>
+          {opts.sub && <span className="bp-sub">{opts.sub}</span>}
+        </span>
         {opts.meta !== undefined && <span className="bp-meta">{opts.meta}</span>}
         <button type="button" className="bp-more" aria-label={`More for ${opts.label}`} onClick={(e) => openMenu(entry, e)}>
           {MoreIcon}
@@ -275,7 +313,7 @@ export function BoardsPanel({ tree, currentId, expanded, onExpand, filter, onFil
 
   const draftRow = (folder: string, depth: number) =>
     draft?.folder === folder && (
-      <NameInput key="draft" depth={depth} icon={draft.kind === "board" ? BoardIcon : FolderIcon} initial={draft.initial} onDone={commitDraft} />
+      <NameInput key="draft" depth={depth} icon={draft.kind === "board" ? BoardIcon : FolderIcon} initial={draft.initial} onDone={commitDraft} board={draft.kind === "board"} />
     );
 
   const renderFolder = (node: FolderNode, depth: number): ReactNode[] => [
@@ -303,6 +341,8 @@ export function BoardsPanel({ tree, currentId, expanded, onExpand, filter, onFil
         depth,
         icon: BoardIcon,
         label: b.name,
+        board: true,
+        sub: timeAgo(b.updated),
         dropFolder: node.id,
         title: `Updated ${new Date(b.updated).toLocaleString()}`,
         onClick: () => actions.open(b.id),
@@ -315,10 +355,11 @@ export function BoardsPanel({ tree, currentId, expanded, onExpand, filter, onFil
 
   return (
     <div className="bp" ref={panel}>
-      <div className="bp-toolbar">
+      <div className="bp-searchrow">
         <label className="bp-search">
           {SearchIcon}
           <input
+            ref={searchRef}
             value={filter}
             placeholder="Search boards"
             aria-label="Search boards"
@@ -329,13 +370,27 @@ export function BoardsPanel({ tree, currentId, expanded, onExpand, filter, onFil
               if (e.key === "Enter" && matches[0]) actions.open(matches[0].id);
             }}
           />
+          <kbd className="bp-kbd">Ctrl K</kbd>
         </label>
-        <button type="button" className="bp-btn" title="New board" aria-label="New board" onClick={() => startCreate("board", "")}>
-          {PlusIcon}
+      </div>
+      <div className="bp-section">
+        <button
+          type="button"
+          className="bp-section-toggle"
+          title={anyExpanded ? "Collapse all folders" : "Expand all folders"}
+          aria-expanded={anyExpanded}
+          onClick={toggleAllFolders}>
+          <span className={`bp-chevron${anyExpanded ? " is-open" : ""}`}>{ChevronIcon}</span>
+          <span>All boards</span>
         </button>
-        <button type="button" className="bp-btn" title="New folder" aria-label="New folder" onClick={() => startCreate("folder", "")}>
-          {FolderPlusIcon}
-        </button>
+        <span className="bp-section-actions">
+          <button type="button" className="bp-btn" title="New folder" aria-label="New folder" onClick={() => startCreate("folder", "")}>
+            {FolderPlusIcon}
+          </button>
+          <button type="button" className="bp-btn bp-btn-primary" title="New board" aria-label="New board" onClick={() => startCreate("board", "")}>
+            {PlusIcon}
+          </button>
+        </span>
       </div>
       <div
         ref={list}
@@ -350,8 +405,10 @@ export function BoardsPanel({ tree, currentId, expanded, onExpand, filter, onFil
                 depth: 0,
                 icon: BoardIcon,
                 label: nameOf(b.id),
-                meta: parentOf(b.id) || undefined,
+                board: true,
+                sub: parentOf(b.id) ? `${parentOf(b.id)} · ${timeAgo(b.updated)}` : timeAgo(b.updated),
                 dropFolder: parentOf(b.id),
+                title: `Updated ${new Date(b.updated).toLocaleString()}`,
                 onClick: () => actions.open(b.id),
               }),
             )

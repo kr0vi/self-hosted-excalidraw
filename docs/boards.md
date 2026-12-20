@@ -7,8 +7,8 @@ files and directories on the server.
 
 ## The Boards sidebar
 
-Open it with **Boards** in the top right, or from the main menu. On a wide screen
-it can stay docked (the pin icon).
+Open it with the panel button in the top left (or `Ctrl+K`, or from the main
+menu); it opens on the left. On a wide screen it can stay docked (the pin icon).
 
 | To | Do |
 |---|---|
@@ -47,8 +47,9 @@ a reload.
 
 There is no save button. A board saves about half a second after you stop
 drawing (at most three seconds during continuous drawing), and again when you
-switch boards or hide the tab. The badge in the top right shows the board name
-and **Saved**, **Saving…**, or a problem (offline, retrying).
+switch boards or hide the tab. The board name sits at the top left, after the
+menu button — click it to rename the board. A problem saving (offline,
+retrying) shows a small badge at the top right.
 
 ### Several tabs, and agents
 

@@ -43,6 +43,10 @@ bump. Do not vendor or patch the package.
   newest 50 kept. Restore = copy one back over the board.
 - **z-order is the fractional `index`.** Server-added elements get keys above the
   board's highest (`fractional-indexing`, the same library Excalidraw uses).
+- **The Boards sidebar docks left**, by CSS only (`app.css` mirrors Excalidraw's
+  right sidebar and shifts `.layer-ui__wrapper` right; the trigger is moved to
+  the top-left the same way). Do not patch the package for this. `session.ts`
+  view math (`viewFor`/`visibleArea`) assumes the left-hand space.
 - **Host allowlist** (`ALLOWED_HOSTS` in index.ts): requests whose Host is not
   localhost, `PUBLIC_URL`'s host or listed in `ALLOWED_HOSTS` get 403. With no
   login, this is the defence against DNS rebinding; keep it in front of every route.

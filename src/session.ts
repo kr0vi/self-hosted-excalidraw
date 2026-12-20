@@ -22,7 +22,8 @@ export type SaveStatus = "saved" | "unsaved" | "saving" | "offline" | "gone" | "
 const SAVE_DELAY_MS = 500; // after the last change...
 const SAVE_MAX_WAIT_MS = 3000; // ...but never later than this after the first unsaved one
 
-/** Excalidraw's --right-sidebar-width. A docked sidebar covers this much of the canvas. */
+/** Excalidraw's --right-sidebar-width. The docked Boards sidebar (on the left, see
+ *  app.css) covers this much of the canvas. */
 export const SIDEBAR_PX = 302;
 const VIEW_PADDING_PX = 80; // room for the toolbar and the corner buttons
 const MIN_CONTEXT_ZOOM = 0.4; // below this, keeping the old view in sight is not worth it
@@ -32,8 +33,9 @@ const boardAppState = (appState: AppState): Partial<AppState> => JSON.parse(seri
 
 /**
  * Zoom and scroll that show `elements` in the part of the canvas a docked sidebar
- * leaves free, never zoomed in past 100%. Excalidraw's own scrollToContent centres
- * on the whole window, so content ends up under the sidebar.
+ * leaves free (the canvas right of the left sidebar), never zoomed in past 100%.
+ * Excalidraw's own scrollToContent centres on the whole window, so content ends
+ * up under the sidebar.
  */
 function viewFor(elements: readonly ExcalidrawElement[], sidebarPx: number): Pick<AppState, "zoom" | "scrollX" | "scrollY"> | null {
   const live = elements.filter((e) => !e.isDeleted);
@@ -45,18 +47,19 @@ function viewFor(elements: readonly ExcalidrawElement[], sidebarPx: number): Pic
   const zoom = Math.max(0.1, fit);
   return {
     zoom: { value: zoom as AppState["zoom"]["value"] },
-    scrollX: width / 2 / zoom - (minX + maxX) / 2,
+    // Centre in the visible part: right of the sidebar, not in the whole window.
+    scrollX: (sidebarPx + width / 2) / zoom - (minX + maxX) / 2,
     scrollY: height / 2 / zoom - (minY + maxY) / 2,
   };
 }
 
-/** The scene area on screen (left of a docked sidebar), inset by `padding` screen pixels. */
+/** The scene area on screen (right of a docked left sidebar), inset by `padding` screen pixels. */
 function visibleArea(appState: AppState, sidebarPx: number, padding: number) {
   const z = appState.zoom.value;
   return {
-    left: -appState.scrollX + padding / z,
+    left: -appState.scrollX + (sidebarPx + padding) / z,
     top: -appState.scrollY + padding / z,
-    right: -appState.scrollX + (appState.width - sidebarPx - padding) / z,
+    right: -appState.scrollX + (appState.width - padding) / z,
     bottom: -appState.scrollY + (appState.height - padding) / z,
   };
 }

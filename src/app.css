@@ -103,14 +103,6 @@ body {
   text-overflow: ellipsis;
 }
 
-.save-badge .board-name {
-  max-width: 10rem;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  font-weight: 600;
-  margin-right: 0.25rem;
-}
-
 .save-badge .dot {
   flex: none;
   width: 0.5rem;
@@ -128,6 +120,165 @@ body {
 .save-badge.is-gone .dot,
 .save-badge.is-error .dot {
   background: var(--color-danger, #e03131);
+}
+
+/* Board name (top-left, after the menu button): plain text, no pill background.
+   Clicking it renames the board inline. CSS below moves it into place. */
+.board-title {
+  display: inline-flex;
+  align-items: center;
+  height: var(--button-width, var(--default-button-size));
+  max-width: min(16rem, 35vw);
+  padding: 0 0.5rem;
+  border: 0;
+  border-radius: var(--border-radius-md, 0.375rem);
+  background: transparent;
+  color: var(--color-on-surface);
+  font-family: var(--ui-font);
+  font-size: 0.875rem;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+.board-title:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.board-title-input {
+  height: var(--button-width, var(--default-button-size));
+  max-width: min(24rem, 40vw);
+  padding: 0 0.5rem;
+  border: 1px solid var(--color-primary);
+  border-radius: var(--border-radius-md, 0.375rem);
+  outline: 0;
+  background: var(--input-bg-color);
+  color: var(--color-on-surface);
+  font-family: var(--ui-font);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+@media (max-width: 900px) {
+  .board-title {
+    max-width: 8rem;
+  }
+}
+
+/* ---------- boards sidebar: docked on the left ----------
+   Excalidraw's Sidebar is positioned on the right. Mirror it to the left with
+   CSS only (the package itself is never patched): the panel hugs the left edge
+   and, when docked, the UI layer shifts right by the sidebar width instead of
+   shrinking from the right (Excalidraw sets that width inline when docked).
+   session.ts view math assumes this left-hand space. Wide screens only: below
+   the dock breakpoint the panel overlays the canvas from the left and the
+   trigger stays top-right. */
+.app .excalidraw .sidebar {
+  left: 0;
+  right: auto;
+  border-left: 0;
+  border-right: 1px solid var(--sidebar-border-color);
+}
+
+/* Smooth open/close (App plays the exit slide before unmounting; the entry
+   slide only runs on a user toggle, not on mount or board switches). The UI
+   layer and the top-left buttons shift with the same timing (below). */
+.app .excalidraw .sidebar.animate-in {
+  animation: boards-sidebar-in 220ms cubic-bezier(0.2, 0.7, 0.3, 1) both;
+}
+
+.app .excalidraw .sidebar.is-closing {
+  animation: boards-sidebar-out 200ms cubic-bezier(0.5, 0, 0.75, 0) both;
+}
+
+@keyframes boards-sidebar-in {
+  from {
+    transform: translateX(-100%);
+  }
+}
+
+@keyframes boards-sidebar-out {
+  to {
+    transform: translateX(-100%);
+  }
+}
+
+.app .excalidraw .layer-ui__wrapper.animate {
+  transition:
+    margin-left 220ms cubic-bezier(0.2, 0.7, 0.3, 1),
+    width 220ms cubic-bezier(0.2, 0.7, 0.3, 1);
+}
+
+/* Only while the wrapper is animating (added by App before a toggle), so the
+   buttons snap into place on first load instead of sliding in. */
+.app .excalidraw:has(.layer-ui__wrapper.animate) .boards-trigger,
+.app .excalidraw:has(.layer-ui__wrapper.animate) .board-title,
+.app .excalidraw:has(.layer-ui__wrapper.animate) .board-title-input {
+  transition: left 220ms cubic-bezier(0.2, 0.7, 0.3, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app .excalidraw .sidebar.animate-in,
+  .app .excalidraw .sidebar.is-closing {
+    animation: none;
+  }
+
+  .app .excalidraw .layer-ui__wrapper.animate,
+  .boards-trigger,
+  .board-title,
+  .board-title-input {
+    transition: none !important;
+  }
+}
+
+@media (min-width: 901px) {
+  .app .excalidraw:not(.excalidraw--mobile):has(.sidebar--docked) .layer-ui__wrapper {
+    margin-left: var(--right-sidebar-width);
+  }
+
+  /* The Boards trigger lives in the top-right UI; move it to the top-left,
+     before Excalidraw's menu button, and shift the menu button right to suit.
+     It follows the docked panel: beside it when open, at the corner when closed. */
+  .app .excalidraw:not(.excalidraw--mobile) .boards-trigger {
+    position: fixed;
+    top: 1rem;
+    left: 1rem;
+    z-index: 10;
+  }
+
+  .app .excalidraw:not(.excalidraw--mobile):has(.sidebar) .boards-trigger {
+    left: calc(var(--right-sidebar-width) + 1rem);
+  }
+
+  .app .excalidraw:not(.excalidraw--mobile) .FixedSideContainer_side_top > *:first-child {
+    margin-left: calc(var(--default-button-size, 2.25rem) + 0.5rem);
+  }
+
+  /* Board name after [boards trigger] [menu button]: same offsets as the
+     trigger plus button widths and gaps. Follows the sidebar when open. */
+  .app .excalidraw:not(.excalidraw--mobile) .board-title,
+  .app .excalidraw:not(.excalidraw--mobile) .board-title-input {
+    position: fixed;
+    top: 1rem;
+    z-index: 10;
+    left: calc(1rem + var(--default-button-size, 2rem) + 0.5rem + var(--button-width, var(--default-button-size)) + 0.375rem);
+  }
+
+  .app .excalidraw:not(.excalidraw--mobile):has(.sidebar) .board-title,
+  .app .excalidraw:not(.excalidraw--mobile):has(.sidebar) .board-title-input {
+    left: calc(var(--right-sidebar-width) + 1rem + var(--default-button-size, 2rem) + 0.5rem + var(--button-width, var(--default-button-size)) + 0.375rem);
+  }
+}
+
+/* At narrower widths the centred toolbar slides left; keep a long board name
+   from running under it while the sidebar is open. */
+@media (min-width: 901px) and (max-width: 1200px) {
+  .app .excalidraw:not(.excalidraw--mobile):has(.sidebar) .board-title {
+    max-width: 7rem;
+  }
 }
 
 /* ---------- boards sidebar ---------- */
@@ -149,25 +300,83 @@ body {
   color: var(--color-on-surface);
 }
 
-.bp-toolbar {
-  display: flex;
-  align-items: center;
-  gap: 0.25rem;
-  padding: 0 0.75rem 0.5rem;
+.bp-searchrow {
+  padding: 0.75rem 0.75rem 0.25rem;
 }
 
 .bp-search {
   display: flex;
   align-items: center;
-  gap: 0.375rem;
-  flex: 1;
+  gap: 0.5rem;
   min-width: 0;
-  height: 2rem;
-  padding: 0 0.5rem;
+  height: 2.25rem;
+  padding: 0 0.5rem 0 0.625rem;
   border: 1px solid var(--input-border-color, var(--default-border-color));
-  border-radius: var(--border-radius-md, 0.375rem);
+  border-radius: var(--border-radius-lg, 0.5rem);
   background: var(--input-bg-color);
   color: var(--color-gray-50, #999);
+}
+
+.bp-kbd {
+  flex: none;
+  padding: 0.0625rem 0.3125rem;
+  border: 1px solid var(--default-border-color);
+  border-bottom-width: 2px;
+  border-radius: 0.25rem;
+  background: var(--color-surface-low);
+  color: var(--color-gray-50, #999);
+  font-family: var(--ui-font);
+  font-size: 0.6875rem;
+  line-height: 1.1;
+  transition: opacity 120ms ease;
+}
+
+.bp-search:focus-within .bp-kbd {
+  opacity: 0;
+}
+
+.bp-section {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.375rem 0.75rem 0.25rem 0.875rem;
+}
+
+.bp-section-toggle {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  flex: 1;
+  min-width: 0;
+  padding: 0.25rem;
+  border: 0;
+  border-radius: var(--border-radius-md, 0.375rem);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.bp-section-toggle:hover {
+  background: var(--button-hover-bg);
+}
+
+.bp-section-actions {
+  display: flex;
+  flex: none;
+  gap: 0.25rem;
+}
+
+.bp-btn-primary {
+  background: var(--color-surface-primary-container);
+  color: var(--color-on-primary-container);
+}
+
+.bp-btn-primary:hover {
+  background: var(--color-surface-primary-container);
+  filter: brightness(1.06);
 }
 
 .bp-search:focus-within {
@@ -208,7 +417,7 @@ body {
   flex: 1;
   min-height: 4rem;
   overflow: auto;
-  padding: 0 0.5rem 1rem;
+  padding: 0.25rem 0.5rem 1rem;
   border-radius: var(--border-radius-md, 0.375rem);
 }
 
@@ -245,6 +454,48 @@ body {
   cursor: default;
 }
 
+/* Board rows are two lines: thumbnail, name, and "updated …" underneath. */
+.bp-row.is-board {
+  height: auto;
+  min-height: 3rem;
+  padding-top: 0.375rem;
+  padding-bottom: 0.375rem;
+  border-radius: var(--border-radius-lg, 0.5rem);
+}
+
+.bp-row.is-folder .bp-name {
+  font-weight: 600;
+}
+
+.bp-thumb {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: var(--border-radius-md, 0.375rem);
+  background: var(--color-surface-low);
+  box-shadow: inset 0 0 0 1px var(--color-surface-lowest);
+  color: var(--color-on-surface);
+  opacity: 0.9;
+}
+
+.bp-rowtext {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  gap: 0.0625rem;
+}
+
+.bp-sub {
+  overflow: hidden;
+  font-size: 0.75rem;
+  color: var(--color-gray-50, #999);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .bp-chevron {
   display: grid;
   place-items: center;
@@ -266,7 +517,6 @@ body {
 }
 
 .bp-name {
-  flex: 1;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -290,6 +540,7 @@ body {
 }
 
 .bp-row:hover .bp-more,
+.bp-row:focus-within .bp-more,
 .bp-row.is-menu .bp-more {
   visibility: visible;
 }
