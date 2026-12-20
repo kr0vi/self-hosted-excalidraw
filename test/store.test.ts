@@ -94,6 +94,33 @@ describe("Store", () => {
     expect(events).toContainEqual({ type: "moved", kind: "folder", from: "B", to: "C/B" });
   });
 
+  it("saves a board viewport separately from the .excalidraw file", async () => {
+    await store.create("Work/Arch", "tab");
+    expect(await store.readViewport("Work/Arch")).toBeNull();
+    await store.saveViewport("Work/Arch", { zoom: 1.5, scrollX: 10, scrollY: -20 });
+    expect(await store.readViewport("Work/Arch")).toEqual({ zoom: 1.5, scrollX: 10, scrollY: -20 });
+    const scene = JSON.parse(await fs.readFile(path.join(dir, "boards/Work/Arch.excalidraw"), "utf8"));
+    expect(scene.appState).not.toHaveProperty("zoom");
+    await expect(store.saveViewport("nope", { zoom: 1, scrollX: 0, scrollY: 0 })).rejects.toMatchObject({ status: 404 });
+    await expect(store.saveViewport("Work/Arch", { zoom: 0, scrollX: 0, scrollY: 0 })).rejects.toMatchObject({ status: 400 });
+  });
+
+  it("carries the viewport on move, and trashes it with the board", async () => {
+    await store.create("A/x", "tab");
+    await store.saveViewport("A/x", { zoom: 2, scrollX: 5, scrollY: 6 });
+    await store.move("board", "A/x", "B/y");
+    expect(await store.readViewport("B/y")).toEqual({ zoom: 2, scrollX: 5, scrollY: 6 });
+    await store.move("folder", "B", "C/B");
+    expect(await store.readViewport("C/B/y")).toEqual({ zoom: 2, scrollX: 5, scrollY: 6 });
+    await store.remove("board", "C/B/y");
+    expect(await store.readViewport("C/B/y")).toBeNull();
+    const trash = await fs.readdir(path.join(dir, "trash"));
+    expect(trash.some((f) => f.endsWith("y.excalidraw.viewport.json") || f.includes("y"))).toBe(true);
+    const viewportTrash = trash.find((f) => f.endsWith(".viewport.json"));
+    expect(viewportTrash).toBeTruthy();
+    expect(await fs.readFile(path.join(dir, "trash", viewportTrash!), "utf8")).toContain('"zoom":2');
+  });
+
   it("deletes into trash/ instead of removing the file", async () => {
     await store.create("Work/Arch", "tab");
     await store.remove("folder", "Work");

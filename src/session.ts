@@ -15,7 +15,7 @@ import {
 } from "@excalidraw/excalidraw";
 import type { ExcalidrawElement, OrderedExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import type { AppState, BinaryFileData, ExcalidrawImperativeAPI, ExcalidrawInitialDataState } from "@excalidraw/excalidraw/types";
-import { ApiError, type StoredScene, api } from "./api";
+import { ApiError, type StoredScene, type Viewport, api } from "./api";
 
 export type SaveStatus = "saved" | "unsaved" | "saving" | "offline" | "gone" | "error";
 
@@ -30,6 +30,13 @@ const MIN_CONTEXT_ZOOM = 0.4; // below this, keeping the old view in sight is no
 
 /** The part of appState that belongs to the board (background colour, grid), as Excalidraw's own export keeps it. */
 const boardAppState = (appState: AppState): Partial<AppState> => JSON.parse(serializeAsJSON([], appState, {}, "local")).appState;
+
+/** Zoom/pan are not part of the board file (Excalidraw's export strips them), so
+ *  the server keeps them per board and we restore them on open — see store.ts. */
+const viewportOf = (appState: AppState): Viewport => ({ zoom: appState.zoom.value, scrollX: appState.scrollX, scrollY: appState.scrollY });
+const viewportKeyOf = (v: Viewport) => JSON.stringify({ zoom: v.zoom, scrollX: v.scrollX, scrollY: v.scrollY });
+const validViewport = (v: Viewport | null | undefined): v is Viewport =>
+  !!v && Number.isFinite(v.zoom) && v.zoom > 0 && Number.isFinite(v.scrollX) && Number.isFinite(v.scrollY);
 
 /**
  * Zoom and scroll that show `elements` in the part of the canvas a docked sidebar
@@ -95,6 +102,10 @@ type Snapshot = {
   appState: Partial<AppState>;
   appStateKey: string;
   files: BinaryFileData[];
+  /** False for a pan/zoom-only change: no board file rewrite, viewport only. */
+  sceneDirty: boolean;
+  viewport: Viewport;
+  viewportKey: string;
 };
 
 let nextKey = 1;
@@ -112,6 +123,8 @@ export class BoardSession {
   private savedHash = 0;
   private savedAppState = "";
   private savedFiles: Set<string>;
+  private savedViewportKey = "";
+  private restoredViewport: Viewport | null;
   private timer: ReturnType<typeof setTimeout> | undefined;
   private firstChangeAt = 0;
   private queue: Promise<void> = Promise.resolve();
@@ -121,11 +134,13 @@ export class BoardSession {
   private closed = false;
   private onStatus: (status: SaveStatus) => void;
 
-  constructor(id: string, loaded: { etag: string; scene: StoredScene }, onStatus: (status: SaveStatus) => void) {
+  constructor(id: string, loaded: { etag: string; scene: StoredScene; viewport: Viewport | null }, onStatus: (status: SaveStatus) => void) {
     this.id = id;
     this.etag = loaded.etag;
     this.loaded = loaded.scene;
     this.savedFiles = new Set(Object.keys(loaded.scene.files ?? {}));
+    this.restoredViewport = validViewport(loaded.viewport) ? loaded.viewport : null;
+    this.savedViewportKey = this.restoredViewport ? viewportKeyOf(this.restoredViewport) : "";
     this.onStatus = onStatus;
   }
 
@@ -135,7 +150,11 @@ export class BoardSession {
       const data = restore(this.loaded, null, null, { repairBindings: true });
       this.savedHash = hashElementsVersion(data.elements);
       this.savedAppState = JSON.stringify(boardAppState(data.appState as AppState));
-      const view = viewFor(data.elements, sidebarPx);
+      // Reopen exactly where the user left this board; fit the content only
+      // when no viewport was ever saved for it.
+      const view = this.restoredViewport
+        ? { zoom: { value: this.restoredViewport.zoom as AppState["zoom"]["value"] }, scrollX: this.restoredViewport.scrollX, scrollY: this.restoredViewport.scrollY }
+        : viewFor(data.elements, sidebarPx);
       this.initial = { elements: data.elements, appState: { ...data.appState, ...appState, ...view }, files: data.files, scrollToContent: !view };
     }
     return this.initial;
@@ -200,8 +219,11 @@ export class BoardSession {
     const appState = boardAppState(x.getAppState());
     const appStateKey = JSON.stringify(appState);
     const files = this.unsavedFiles();
-    if (hash === this.savedHash && appStateKey === this.savedAppState && files.length === 0) return null;
-    return { elements, hash, appState, appStateKey, files };
+    const sceneDirty = !(hash === this.savedHash && appStateKey === this.savedAppState && files.length === 0);
+    const viewport = viewportOf(x.getAppState());
+    const viewportKey = viewportKeyOf(viewport);
+    if (!sceneDirty && viewportKey === this.savedViewportKey) return null;
+    return { elements, hash, appState, appStateKey, files, sceneDirty, viewport, viewportKey };
   }
 
   private async save() {
@@ -213,17 +235,25 @@ export class BoardSession {
   private async send(snap: Snapshot) {
     this.setStatus("saving");
     try {
-      const res = await api.save(this.id, {
-        elements: snap.elements,
-        appState: snap.appState,
-        files: Object.fromEntries(snap.files.map((f) => [f.id, f])),
-      });
-      this.etag = res.etag;
-      this.savedHash = snap.hash;
-      this.savedAppState = snap.appStateKey;
-      for (const f of snap.files) this.savedFiles.add(f.id);
+      if (snap.sceneDirty) {
+        const res = await api.save(this.id, {
+          elements: snap.elements,
+          appState: snap.appState,
+          files: Object.fromEntries(snap.files.map((f) => [f.id, f])),
+        });
+        this.etag = res.etag;
+        this.savedHash = snap.hash;
+        this.savedAppState = snap.appStateKey;
+        for (const f of snap.files) this.savedFiles.add(f.id);
+        if (res.merged) this.apply(res.merged);
+      }
+      // Pan/zoom only: the board file is not rewritten, just the viewport sidecar.
+      // (A viewport from another tab is never applied here — only restored on open.)
+      if (snap.viewportKey !== this.savedViewportKey) {
+        await api.saveViewport(this.id, snap.viewport);
+        this.savedViewportKey = snap.viewportKey;
+      }
       this.retryMs = 1000;
-      if (res.merged) this.apply(res.merged);
       this.setStatus("saved");
       if (this.isDirty()) this.changed();
     } catch (err) {

@@ -16,6 +16,9 @@ export type StoredScene = {
   files: Record<string, BinaryFileData>;
 };
 
+/** Where the user left a board (zoom/pan), kept server-side outside the file. */
+export type Viewport = { zoom: number; scrollX: number; scrollY: number };
+
 export type ServerEvent =
   | { type: "board"; id: string; etag: string; by: string; focus?: string[] }
   | { type: "tree" }
@@ -51,9 +54,10 @@ const q = (id: string) => encodeURIComponent(id);
 
 export const api = {
   tree: () => call<Tree>("GET", "/api/tree"),
-  board: (id: string) => call<{ etag: string; scene: StoredScene }>("GET", `/api/board?id=${q(id)}`),
+  board: (id: string) => call<{ etag: string; scene: StoredScene; viewport: Viewport | null }>("GET", `/api/board?id=${q(id)}`),
   save: (id: string, body: { elements: readonly ExcalidrawElement[]; appState: Partial<AppState>; files: Record<string, BinaryFileData> }) =>
     call<{ etag: string; merged: StoredScene | null }>("PUT", `/api/board?id=${q(id)}`, body),
+  saveViewport: (id: string, viewport: Viewport) => call<void>("PUT", `/api/board/viewport?id=${q(id)}`, viewport),
   createBoard: (folder: string, name: string) => call<{ id: string; etag: string }>("POST", "/api/boards", { folder, name }),
   createFolder: (folder: string, name: string) => call<{ id: string }>("POST", "/api/folders", { folder, name }),
   move: (kind: Kind, from: string, to: string) => call<{ id: string }>("POST", "/api/move", { kind, from, to }),

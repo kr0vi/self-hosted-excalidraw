@@ -27,6 +27,26 @@ export type SaveInput = {
   files?: Scene["files"];
 };
 
+/** Where the user left a board (zoom/pan). Kept server-side per board, outside
+ *  the .excalidraw file, so the file stays a plain Excalidraw scene. */
+export type Viewport = { zoom: number; scrollX: number; scrollY: number };
+
+export function isViewport(value: unknown): value is Viewport {
+  if (!value || typeof value !== "object") return false;
+  const v = value as Record<string, unknown>;
+  return (
+    typeof v.zoom === "number" &&
+    Number.isFinite(v.zoom) &&
+    v.zoom > 0 &&
+    typeof v.scrollX === "number" &&
+    Number.isFinite(v.scrollX) &&
+    typeof v.scrollY === "number" &&
+    Number.isFinite(v.scrollY)
+  );
+}
+
+const VIEWPORT_EXT = ".viewport.json";
+
 // Before a board is overwritten, its previous version is copied to history/<board>/,
 // at most once per SNAPSHOT_EVERY_MS, keeping the newest HISTORY_KEEP. A safety net
 // for a bad write: restore by copying a snapshot back over the board.
@@ -41,6 +61,7 @@ export class Store {
   readonly trashDir: string;
   readonly libraryFile: string;
   readonly historyDir: string;
+  readonly viewportsDir: string;
   readonly source: string;
   private queue: Promise<unknown> = Promise.resolve();
   private lastSnapshot = new Map<string, number>();
@@ -49,6 +70,7 @@ export class Store {
     this.boardsDir = path.join(dataDir, "boards");
     this.trashDir = path.join(dataDir, "trash");
     this.historyDir = path.join(dataDir, "history");
+    this.viewportsDir = path.join(dataDir, "viewports");
     this.libraryFile = path.join(dataDir, "library.excalidrawlib");
     this.source = source;
     this.events.setMaxListeners(0);
@@ -57,6 +79,7 @@ export class Store {
   async init() {
     await fs.mkdir(this.boardsDir, { recursive: true });
     await fs.mkdir(this.trashDir, { recursive: true });
+    await fs.mkdir(this.viewportsDir, { recursive: true });
   }
 
   private file(id: string) {
@@ -65,6 +88,14 @@ export class Store {
 
   private dir(id: string) {
     return id ? path.join(this.boardsDir, ...id.split("/")) : this.boardsDir;
+  }
+
+  private viewportFile(id: string) {
+    return path.join(this.viewportsDir, ...id.split("/")) + VIEWPORT_EXT;
+  }
+
+  private viewportDir(id: string) {
+    return id ? path.join(this.viewportsDir, ...id.split("/")) : this.viewportsDir;
   }
 
   private emit(event: StoreEvent) {
@@ -128,6 +159,32 @@ export class Store {
       throw err;
     }
     return { scene: parseScene(text), etag: etagOf(text) };
+  }
+
+  /** The saved zoom/pan for a board, or null if none was ever saved. A corrupt
+   *  sidecar is treated as none: the client then fits the content, as before. */
+  async readViewport(id: string): Promise<Viewport | null> {
+    try {
+      const data: unknown = JSON.parse(await fs.readFile(this.viewportFile(id), "utf8"));
+      return isViewport(data) ? { zoom: data.zoom, scrollX: data.scrollX, scrollY: data.scrollY } : null;
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code === "ENOENT" || err instanceof SyntaxError) return null;
+      throw err;
+    }
+  }
+
+  /** Remember where the user left a board. Viewport only: the .excalidraw file,
+   *  its history and other tabs are untouched (no event is emitted). */
+  saveViewport(id: string, viewport: Viewport): Promise<void> {
+    return this.serial(async () => {
+      if (!isViewport(viewport)) throw new HttpError(400, "viewport must be { zoom, scrollX, scrollY } numbers, zoom > 0");
+      if (!(await this.exists(id))) throw new HttpError(404, `no board "${id}"`);
+      const target = this.viewportFile(id);
+      await fs.mkdir(path.dirname(target), { recursive: true });
+      const tmp = path.join(path.dirname(target), `.${path.basename(target)}.${randomUUID()}.tmp`);
+      await fs.writeFile(tmp, JSON.stringify({ zoom: viewport.zoom, scrollX: viewport.scrollX, scrollY: viewport.scrollY }));
+      await fs.rename(tmp, target);
+    });
   }
 
   private async write(id: string, scene: Scene): Promise<string> {
@@ -220,6 +277,15 @@ export class Store {
       }
       await fs.mkdir(path.dirname(dst), { recursive: true });
       await fs.rename(src, dst);
+      // The saved viewport follows the board (best effort: it is only a view).
+      const vsrc = kind === "board" ? this.viewportFile(from) : this.viewportDir(from);
+      const vdst = kind === "board" ? this.viewportFile(to) : this.viewportDir(to);
+      try {
+        await fs.mkdir(path.dirname(vdst), { recursive: true });
+        await fs.rename(vsrc, vdst);
+      } catch (err) {
+        if ((err as NodeJS.ErrnoException).code !== "ENOENT") console.error(`moving viewport of "${from}" failed:`, err);
+      }
       this.emit({ type: "moved", kind, from, to });
       this.emit({ type: "tree" });
     });
@@ -235,6 +301,14 @@ export class Store {
       const stamp = new Date().toISOString().replace(/[:.]/g, "-");
       const name = `${stamp} ${id.replaceAll("/", " ∕ ")}${kind === "board" ? BOARD_EXT : ""}`;
       await fs.rename(src, path.join(this.trashDir, name));
+      // Trash the saved viewport with the board (best effort).
+      const vsrc = kind === "board" ? this.viewportFile(id) : this.viewportDir(id);
+      const vdst = path.join(this.trashDir, name + (kind === "board" ? VIEWPORT_EXT : ""));
+      try {
+        await fs.rename(vsrc, vdst);
+      } catch (err) {
+        if ((err as NodeJS.ErrnoException).code !== "ENOENT") console.error(`trashing viewport of "${id}" failed:`, err);
+      }
       this.emit({ type: "deleted", kind, id });
       this.emit({ type: "tree" });
     });

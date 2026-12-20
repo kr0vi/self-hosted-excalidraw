@@ -9,7 +9,7 @@ import { HttpError } from "./errors.ts";
 import { createMcpServer } from "./mcp.ts";
 import { cleanFolder, cleanId, joinId } from "./paths.ts";
 import { isElementList } from "./scene.ts";
-import { type Kind, Store, type StoreEvent } from "./store.ts";
+import { type Kind, Store, type StoreEvent, isViewport } from "./store.ts";
 
 const PORT = Number(process.env.PORT ?? 3779);
 const DATA_DIR = path.resolve(process.env.DATA_DIR ?? "data");
@@ -54,8 +54,20 @@ api.get("/tree", route(async (_req, res) => res.json(await store.tree())));
 api.get(
   "/board",
   route(async (req, res) => {
-    const { scene, etag } = await store.read(cleanId(req.query.id, "board"));
-    res.set("Cache-Control", "no-store").json({ etag, scene });
+    const id = cleanId(req.query.id, "board");
+    const { scene, etag } = await store.read(id);
+    const viewport = await store.readViewport(id);
+    res.set("Cache-Control", "no-store").json({ etag, scene, viewport });
+  }),
+);
+
+api.put(
+  "/board/viewport",
+  route(async (req, res) => {
+    const id = cleanId(req.query.id, "board");
+    if (!isViewport(req.body)) throw new HttpError(400, "viewport must be { zoom, scrollX, scrollY } numbers, zoom > 0");
+    await store.saveViewport(id, req.body);
+    res.status(204).end();
   }),
 );
 

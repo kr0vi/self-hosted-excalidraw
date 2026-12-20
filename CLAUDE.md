@@ -47,6 +47,12 @@ bump. Do not vendor or patch the package.
   right sidebar and shifts `.layer-ui__wrapper` right; the trigger is moved to
   the top-left the same way). Do not patch the package for this. `session.ts`
   view math (`viewFor`/`visibleArea`) assumes the left-hand space.
+- **Viewport (zoom/pan) is server-side per-board state, not part of the file**:
+  `data/viewports/<board>.viewport.json` via `PUT /api/board/viewport`, returned
+  by `GET /api/board` and restored on open in `session.ts` (fit-to-content only
+  when none saved). Pan/zoom-only changes save just the sidecar — no board-file
+  rewrite, no SSE event, and another tab's viewport is never applied live. The
+  sidecar moves/trashes with the board in `store.move`/`remove`.
 - **Host allowlist** (`ALLOWED_HOSTS` in index.ts): requests whose Host is not
   localhost, `PUBLIC_URL`'s host or listed in `ALLOWED_HOSTS` get 403. With no
   login, this is the defence against DNS rebinding; keep it in front of every route.
