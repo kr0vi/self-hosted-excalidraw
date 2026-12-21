@@ -21,4 +21,4 @@ release: build push
 
 # Try the image locally against ./data.
 run:
-	docker build -t excalidraw-boards . && docker run --rm -p 3779:3779 -v $(PWD)/data:/data excalidraw-boards
+	docker build -t excalidraw-boards . && docker run --rm -p 3000:3000 -v $(PWD)/data:/data excalidraw-boards

@@ -15,10 +15,10 @@ RUN npm ci --omit=dev --no-audit --no-fund
 FROM node:24-alpine
 WORKDIR /app
 ENV NODE_ENV=production \
-    PORT=3779 \
+    PORT=3000 \
     DATA_DIR=/data
 COPY package.json ./
 COPY --from=deps /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
-EXPOSE 3779
+EXPOSE 3000
 CMD ["node", "dist/server/index.js"]

@@ -1,6 +1,6 @@
 # Self-hosting
 
-One container, one port (3779), one data directory. No database.
+One container, one port (3000), one data directory. No database.
 
 ## Docker Compose
 
@@ -16,8 +16,8 @@ To run the image yourself:
 
 ```sh
 docker build -t excalidraw-boards .
-docker run -d --name excalidraw-boards -p 127.0.0.1:3779:3779 \
-  -e PUBLIC_URL=http://localhost:3779 \
+docker run -d --name excalidraw-boards -p 127.0.0.1:3000:3000 \
+  -e PUBLIC_URL=http://localhost:3000 \
   -v "$PWD/data:/data" excalidraw-boards
 ```
 
@@ -32,7 +32,7 @@ delete every board, and so can any MCP client pointed at it. That is fine on
 `localhost` or a private network, and only there. Do one of these:
 
 - Keep it on localhost. The Compose file publishes the port on `127.0.0.1` only;
-  change it to `"3779:3779"` only on a network you trust.
+  change it to `"3000:3000"` only on a network you trust.
 - Put it on a private network such as [Tailscale](https://tailscale.com) or
   WireGuard, and do not expose it to the internet.
 - If it must be public, put it behind a proxy that authenticates (for example
@@ -55,7 +55,7 @@ Caddy (both are handled by default):
 
 ```
 draw.example.com {
-	reverse_proxy localhost:3779
+	reverse_proxy localhost:3000
 }
 ```
 
@@ -63,11 +63,11 @@ nginx:
 
 ```nginx
 location / {
-    proxy_pass http://127.0.0.1:3779;
+    proxy_pass http://127.0.0.1:3000;
     client_max_body_size 64m;
 }
 location /api/events {
-    proxy_pass http://127.0.0.1:3779;
+    proxy_pass http://127.0.0.1:3000;
     proxy_buffering off;
     proxy_read_timeout 1h;
 }
@@ -82,7 +82,7 @@ Caddy passes the original `Host` header, so that name must be the host of
 
 | Variable | Default | |
 |---|---|---|
-| `PORT` | `3779` | Port the server listens on |
+| `PORT` | `3000` in the Docker image (`3779` when run bare) | Port the server listens on |
 | `DATA_DIR` | `./data` (`/data` in the image) | Boards, trash, history and the library |
 | `PUBLIC_URL` | `http://localhost:$PORT` | The URL you open the app at. Used for board links in MCP results, and its host name is allowed (below) |
 | `ALLOWED_HOSTS` | none | More host names the server answers to, comma-separated (`board.lan,192.168.1.5`); `*` turns the check off |

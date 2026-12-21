@@ -24,7 +24,7 @@ cd excalidraw-boards
 docker compose up -d
 ```
 
-The first start builds the image, which takes a minute or two. Then open **http://localhost:3779** and start drawing. Boards are saved in `./data/boards`.
+The first start builds the image, which takes a minute or two. Then open **http://localhost:3000** and start drawing. Boards are saved in `./data/boards`.
 
 > [!WARNING]
 > There is no login. Anyone who can reach the port can read and edit every board. Keep it on your machine or a private network (Tailscale, WireGuard, a VPN). See [self-hosting](docs/self-hosting.md).
@@ -59,7 +59,7 @@ More in [docs/boards.md](docs/boards.md).
 Add the MCP server to your client. For Claude Code:
 
 ```sh
-claude mcp add --transport http excalidraw http://localhost:3779/mcp
+claude mcp add --transport http excalidraw http://localhost:3000/mcp
 ```
 
 For Cursor, VS Code and others, see [docs/mcp.md](docs/mcp.md#connect-a-client). Then ask:

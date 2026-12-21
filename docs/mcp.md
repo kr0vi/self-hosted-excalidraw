@@ -13,7 +13,7 @@ Use the URL you open the app at, plus `/mcp`.
 **Claude Code**
 
 ```sh
-claude mcp add --transport http excalidraw http://localhost:3779/mcp
+claude mcp add --transport http excalidraw http://localhost:3000/mcp
 # add --scope user to have it in every project
 ```
 
@@ -22,7 +22,7 @@ claude mcp add --transport http excalidraw http://localhost:3779/mcp
 ```json
 {
   "mcpServers": {
-    "excalidraw": { "url": "http://localhost:3779/mcp" }
+    "excalidraw": { "url": "http://localhost:3000/mcp" }
   }
 }
 ```
@@ -32,7 +32,7 @@ claude mcp add --transport http excalidraw http://localhost:3779/mcp
 ```json
 {
   "servers": {
-    "excalidraw": { "type": "http", "url": "http://localhost:3779/mcp" }
+    "excalidraw": { "type": "http", "url": "http://localhost:3000/mcp" }
   }
 }
 ```

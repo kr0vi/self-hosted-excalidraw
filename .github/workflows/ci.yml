@@ -41,15 +41,15 @@ jobs:
         run: docker build -t excalidraw-boards .
       - name: Start it and check the app, the API and the MCP endpoint
         run: |
-          docker run -d --name eb -p 3779:3779 excalidraw-boards
-          for i in $(seq 1 30); do curl -fs localhost:3779/healthz && break; sleep 1; done
-          curl -fsS localhost:3779/ | grep -q '<div id="root">'
-          curl -fsS localhost:3779/api/tree
-          curl -fsS -X POST localhost:3779/mcp \
+          docker run -d --name eb -p 3000:3000 excalidraw-boards
+          for i in $(seq 1 30); do curl -fs localhost:3000/healthz && break; sleep 1; done
+          curl -fsS localhost:3000/ | grep -q '<div id="root">'
+          curl -fsS localhost:3000/api/tree
+          curl -fsS -X POST localhost:3000/mcp \
             -H 'content-type: application/json' -H 'accept: application/json, text/event-stream' \
             -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' | grep -q '"add_elements"'
           # Requests for another host name (DNS rebinding) are refused.
-          test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: rebind.example' localhost:3779/api/tree)" = 403
+          test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: rebind.example' localhost:3000/api/tree)" = 403
       - name: Container logs
         if: always()
         run: docker logs eb || true
