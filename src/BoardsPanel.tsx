@@ -30,9 +30,11 @@ type Props = {
   onSearchFocused(): void;
 };
 
+const SHORTCUT_HINT = /Mac|iPhone|iPad/i.test(navigator.userAgent) ? "⌘ K" : "Ctrl K";
+
 /** "a few seconds ago", "5m ago", "3h ago", "2 days ago", else a date. */
-function timeAgo(ts: number): string {
-  const s = Math.max(0, (Date.now() - ts) / 1000);
+function timeAgo(ts: number, now = Date.now()): string {
+  const s = Math.max(0, (now - ts) / 1000);
   if (s < 45) return "a few seconds ago";
   const m = Math.round(s / 60);
   if (m < 60) return `${m} minute${m === 1 ? "" : "s"} ago`;
@@ -190,6 +192,13 @@ export function BoardsPanel({ tree, currentId, expanded, onExpand, filter, onFil
   const panel = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
+  // Relative times tick forward even when nothing else re-renders the panel
+  // (the tree itself is refreshed on board events in App).
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 60_000);
+    return () => clearInterval(t);
+  }, []);
 
   // Ctrl/Cmd-K (App): the sidebar just opened (or was already open) — focus search.
   useEffect(() => {
@@ -342,7 +351,7 @@ export function BoardsPanel({ tree, currentId, expanded, onExpand, filter, onFil
         icon: BoardIcon,
         label: b.name,
         board: true,
-        sub: timeAgo(b.updated),
+        sub: timeAgo(b.updated, now),
         dropFolder: node.id,
         title: `Updated ${new Date(b.updated).toLocaleString()}`,
         onClick: () => actions.open(b.id),
@@ -370,7 +379,7 @@ export function BoardsPanel({ tree, currentId, expanded, onExpand, filter, onFil
               if (e.key === "Enter" && matches[0]) actions.open(matches[0].id);
             }}
           />
-          <kbd className="bp-kbd">Ctrl K</kbd>
+          <kbd className="bp-kbd">{SHORTCUT_HINT}</kbd>
         </label>
       </div>
       <div className="bp-section">
@@ -406,7 +415,7 @@ export function BoardsPanel({ tree, currentId, expanded, onExpand, filter, onFil
                 icon: BoardIcon,
                 label: nameOf(b.id),
                 board: true,
-                sub: parentOf(b.id) ? `${parentOf(b.id)} · ${timeAgo(b.updated)}` : timeAgo(b.updated),
+                sub: parentOf(b.id) ? `${parentOf(b.id)} · ${timeAgo(b.updated, now)}` : timeAgo(b.updated, now),
                 dropFolder: parentOf(b.id),
                 title: `Updated ${new Date(b.updated).toLocaleString()}`,
                 onClick: () => actions.open(b.id),

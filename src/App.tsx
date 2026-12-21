@@ -89,6 +89,31 @@ function afterMove(current: string, kind: Kind, from: string, to: string): strin
   return current.startsWith(from + "/") ? to + current.slice(from.length) : null;
 }
 
+/**
+ * Routes the Boards sidebar's own header ✕ through the animated close. Rendered
+ * *inside* the Boards `<Sidebar>`, so it hooks the close button on its ancestor
+ * panel (`.sidebar.boards-sidebar`) whenever that panel mounts — never Excalidraw's
+ * Library/search sidebars, which share the same classes, and never missing the
+ * first load or a board switch (when no panel exists yet to query).
+ */
+function BoardsSidebarCloseHook({ onClose }: { onClose(): void }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    const sb = ref.current?.closest<HTMLElement>(".sidebar.boards-sidebar");
+    if (!sb) return;
+    const handler = (e: MouseEvent) => {
+      if ((e.target as HTMLElement).closest(".sidebar__close")) {
+        e.preventDefault();
+        e.stopPropagation();
+        onClose();
+      }
+    };
+    sb.addEventListener("click", handler, true);
+    return () => sb.removeEventListener("click", handler, true);
+  }, [onClose]);
+  return <span ref={ref} hidden />;
+}
+
 export function App() {
   const [tree, setTree] = useState<Tree | null>(null);
   const [session, setSession] = useState<BoardSession | null>(null);
@@ -131,6 +156,10 @@ export function App() {
   const [renamingBoard, setRenamingBoard] = useState(false);
   const [draftBoardName, setDraftBoardName] = useState("");
   const renameCancelled = useRef(false);
+  // Which board the open rename box belongs to. If the board changes under it
+  // (agent rename via followMove, another board opened, …) the box is reset and
+  // a late blur must not rename whatever board is current now.
+  const renamingBoardId = useRef<string | null>(null);
 
   useHandleLibrary({ excalidrawAPI: excalidraw, adapter: libraryAdapter });
 
@@ -170,7 +199,10 @@ export function App() {
   const open = useCallback(
     async (id: string, how: "push" | "replace" | "none" = "push") => {
       if (sessionRef.current?.id === id) return;
-      // A pending animated close must not fire against the next board's editor.
+      // A pending animated close must not fire against the next board's editor,
+      // and an open board-name rename box belongs to the board being left.
+      setRenamingBoard(false);
+      renamingBoardId.current = null;
       clearTimeout(closeTimer.current);
       setSidebarClosing(false);
       setSidebarAnimateIn(false);
@@ -247,24 +279,9 @@ export function App() {
     toggleBoardsRef.current = toggleBoards;
   });
 
-  // The sidebar header ✕ would unmount the panel instantly; intercept it in the
-  // capture phase and route it through the animated close instead.
-  useEffect(() => {
-    const sb = document.querySelector<HTMLElement>(".excalidraw .sidebar");
-    if (!sb || sb.dataset.closeWired) return;
-    sb.dataset.closeWired = "1";
-    sb.addEventListener(
-      "click",
-      (e) => {
-        if ((e.target as HTMLElement).closest(".sidebar__close")) {
-          e.preventDefault();
-          e.stopPropagation();
-          toggleBoardsRef.current();
-        }
-      },
-      true,
-    );
-  }, [session, sidebarOpen]);
+  // The sidebar header ✕ would unmount the panel instantly; BoardsSidebarCloseHook
+  // (rendered inside the Boards sidebar) routes it through the animated close instead.
+  const closeBoardsAnimated = useCallback(() => toggleBoardsRef.current(), []);
 
   /** Open the most recently changed board, or make one if there are none. */
   const openRecent = useCallback(
@@ -287,6 +304,10 @@ export function App() {
       const s = sessionRef.current;
       const moved = s && afterMove(s.id, kind, from, to);
       if (s && moved) {
+        // The rename box (if open) was for the old name/board: drop it, so its
+        // blur cannot rename the board back to the pre-move name.
+        setRenamingBoard(false);
+        renamingBoardId.current = null;
         s.rename(moved);
         show(moved, "replace");
       }
@@ -306,17 +327,25 @@ export function App() {
     })().catch((err) => setFatal(err instanceof Error ? err.message : String(err)));
   }, [refreshTree, open, openRecent]);
 
+  // Ctrl/Cmd+K opens Boards search — but Excalidraw owns the same chord for
+  // "add link", so only take it where Excalidraw would not: not while typing in
+  // any input/textarea/contentEditable (its text editor included), and not with
+  // elements selected (that is exactly when its link editor claims the key).
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
-        e.preventDefault();
-        openBoards();
-        setFocusSearch(true);
-      }
+      if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== "k") return;
+      const t = e.target as HTMLElement | null;
+      if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable || t.closest(".wysiwyg"))) return;
+      const selected = excalidrawRef.current?.getAppState().selectedElementIds;
+      if (selected && Object.keys(selected).length > 0) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (!sidebarOpen) openBoards(); // already open: just focus search, no re-slide
+      setFocusSearch(true);
     };
-    addEventListener("keydown", onKey);
-    return () => removeEventListener("keydown", onKey);
-  }, [openBoards]);
+    addEventListener("keydown", onKey, true);
+    return () => removeEventListener("keydown", onKey, true);
+  }, [openBoards, sidebarOpen]);
 
   useEffect(() => {
     const onPop = () => {
@@ -339,18 +368,32 @@ export function App() {
       }
       connected = true;
     };
+    // A save changes a board's "updated" time without a tree event: refresh the
+    // tree (debounced under a burst of saves) on board events too — our own
+    // included — so relative times stay current. Our own event still never
+    // folds a remote change into the open editor.
+    let treeTimer: ReturnType<typeof setTimeout> | undefined;
+    const scheduleTreeRefresh = () => {
+      clearTimeout(treeTimer);
+      treeTimer = setTimeout(() => refreshTree().catch(() => {}), 400);
+    };
     events.onmessage = (msg) => {
       const e = JSON.parse(msg.data) as ServerEvent;
       const s = sessionRef.current;
       if (e.type === "tree") refreshTree().catch(() => {});
-      else if (e.type === "board" && s && e.id === s.id && e.by !== CLIENT_ID) s.remoteChanged(e.etag, e.focus);
-      else if (e.type === "moved") followMove(e.kind, e.from, e.to);
+      else if (e.type === "board") {
+        scheduleTreeRefresh();
+        if (s && e.id === s.id && e.by !== CLIENT_ID) s.remoteChanged(e.etag, e.focus);
+      } else if (e.type === "moved") followMove(e.kind, e.from, e.to);
       else if (e.type === "deleted" && s && (e.kind === "board" ? s.id === e.id : s.id.startsWith(e.id + "/"))) {
         toast(`“${nameOf(s.id)}” was moved to the trash`);
         openRecent(s.id).catch((err) => toast(err.message));
       }
     };
-    return () => events.close();
+    return () => {
+      clearTimeout(treeTimer);
+      events.close();
+    };
   }, [refreshTree, followMove, openRecent, toast]);
 
   // Do not lose the last edit: save when the tab is hidden, warn when closing with unsaved work.
@@ -417,13 +460,18 @@ export function App() {
   const startRenameBoard = () => {
     setDraftBoardName(name);
     renameCancelled.current = false;
+    renamingBoardId.current = session.id;
     setRenamingBoard(true);
   };
   const commitRenameBoard = () => {
+    const renamingId = renamingBoardId.current;
     setRenamingBoard(false);
+    renamingBoardId.current = null;
     const next = draftBoardName.trim();
-    if (renameCancelled.current || !next || next === name) return;
-    void actions.rename("board", session.id, next);
+    // Bail if the board changed under the open box (renamed/moved away, or another
+    // board opened): never rename a board this edit did not start on.
+    if (renameCancelled.current || !renamingId || renamingId !== sessionRef.current?.id || !next || next === name) return;
+    void actions.rename("board", renamingId, next);
   };
   // No permanent "Saved" badge: only a failed/offline save is worth interrupting for.
   const saveFailed = status === "error" || status === "offline" || status === "gone";
@@ -479,6 +527,7 @@ export function App() {
                   if (e.key === "Enter") e.currentTarget.blur();
                   if (e.key === "Escape") {
                     renameCancelled.current = true;
+                    renamingBoardId.current = null;
                     setRenamingBoard(false);
                   }
                 }}
@@ -525,7 +574,7 @@ export function App() {
         </WelcomeScreen>
         <Sidebar
           name={SIDEBAR}
-          className={sidebarClosing ? "is-closing" : sidebarAnimateIn ? "animate-in" : undefined}
+          className={`boards-sidebar${sidebarClosing ? " is-closing" : sidebarAnimateIn ? " animate-in" : ""}`}
           docked={docked}
           onDock={(value) => {
             animateWrapper();
@@ -542,6 +591,7 @@ export function App() {
             if (!isNarrow()) prefs.set("boards.open", String(open));
           }}
         >
+          <BoardsSidebarCloseHook onClose={closeBoardsAnimated} />
           <Sidebar.Header>
             <div className="bp-title">Boards</div>
           </Sidebar.Header>

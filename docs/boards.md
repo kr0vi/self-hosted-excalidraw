@@ -35,7 +35,8 @@ data/
 │       └── Architecture.excalidraw
 ├── trash/                        deleted boards and folders, named by when
 ├── history/                      earlier versions of each board
-├── viewports/                    where you left each board (zoom/pan), per board
+├── viewports/                    where you left each board (zoom/pan), per board,
+│                                 │   named by a hash of the board id
 └── library.excalidrawlib         your shape library
 ```
 
@@ -53,7 +54,8 @@ menu button — click it to rename the board. A problem saving (offline,
 retrying) shows a small badge at the top right.
 
 Where you left a board — its zoom and pan — is remembered on the server (in
-`data/viewports/`, outside the `.excalidraw` file) and restored when you reopen
+`data/viewports/`, named by a hash of the board id so no folder name can clash
+with them, outside the `.excalidraw` file) and restored when you reopen
 it, instead of zooming out to fit everything. A board with no saved view yet
 opens fitted to its content, as before. The saved view is one per board (last
 writer wins between tabs/devices) and is never pushed into a board another tab

@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -114,11 +115,33 @@ describe("Store", () => {
     expect(await store.readViewport("C/B/y")).toEqual({ zoom: 2, scrollX: 5, scrollY: 6 });
     await store.remove("board", "C/B/y");
     expect(await store.readViewport("C/B/y")).toBeNull();
-    const trash = await fs.readdir(path.join(dir, "trash"));
-    expect(trash.some((f) => f.endsWith("y.excalidraw.viewport.json") || f.includes("y"))).toBe(true);
-    const viewportTrash = trash.find((f) => f.endsWith(".viewport.json"));
+    const viewportTrash = (await fs.readdir(path.join(dir, "trash", "viewports"))).find((f) => f.endsWith(".viewport.json"));
     expect(viewportTrash).toBeTruthy();
-    expect(await fs.readFile(path.join(dir, "trash", viewportTrash!), "utf8")).toContain('"zoom":2');
+    expect(await fs.readFile(path.join(dir, "trash", "viewports", viewportTrash!), "utf8")).toContain('"zoom":2');
+  });
+
+  it("trashes a folder's viewports with the folder, and a recreated board starts at no view", async () => {
+    await store.create("Work/A", "tab");
+    await store.saveViewport("Work/A", { zoom: 3, scrollX: 7, scrollY: 8 });
+    await store.remove("folder", "Work");
+    expect(await store.readViewport("Work/A")).toBeNull();
+    const trashed = await fs.readdir(path.join(dir, "trash", "viewports"));
+    expect(trashed).toHaveLength(1);
+    expect(await fs.readFile(path.join(dir, "trash", "viewports", trashed[0]), "utf8")).toContain('"zoom":3');
+    // Recreating Work/A must not resurrect the deleted board's zoom.
+    await store.create("Work/A", "tab");
+    expect(await store.readViewport("Work/A")).toBeNull();
+  });
+
+  it("treats an unreadable viewport sidecar as no view, and cleans up its temp file on a failed save", async () => {
+    await store.create("b", "tab");
+    // The old clash, made by hand: the sidecar path is a directory.
+    const sidecar = path.join(dir, "viewports", createHash("sha256").update("b").digest("hex") + ".viewport.json");
+    await fs.mkdir(sidecar, { recursive: true });
+    await expect(store.readViewport("b")).resolves.toBeNull(); // never throws into GET /api/board
+    await expect(store.saveViewport("b", { zoom: 1, scrollX: 0, scrollY: 0 })).rejects.toThrow();
+    const leftovers = (await fs.readdir(path.join(dir, "viewports"))).filter((f) => f.endsWith(".tmp"));
+    expect(leftovers).toEqual([]);
   });
 
   it("deletes into trash/ instead of removing the file", async () => {

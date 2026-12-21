@@ -48,11 +48,16 @@ bump. Do not vendor or patch the package.
   the top-left the same way). Do not patch the package for this. `session.ts`
   view math (`viewFor`/`visibleArea`) assumes the left-hand space.
 - **Viewport (zoom/pan) is server-side per-board state, not part of the file**:
-  `data/viewports/<board>.viewport.json` via `PUT /api/board/viewport`, returned
+  `data/viewports/<sha256(board id)>.viewport.json` (flat and hashed, so no
+  folder name can clash with a sidecar) via `PUT /api/board/viewport`, returned
   by `GET /api/board` and restored on open in `session.ts` (fit-to-content only
-  when none saved). Pan/zoom-only changes save just the sidecar — no board-file
-  rewrite, no SSE event, and another tab's viewport is never applied live. The
-  sidecar moves/trashes with the board in `store.move`/`remove`.
+  when none saved, or the sidecar is unreadable — any read error is "no view").
+  Pan/zoom-only changes save just the sidecar — no board-file rewrite, no SSE
+  event, and another tab's viewport is never applied live; a failed viewport
+  save never affects the board save's status or retries its PUT. The sidecar
+  moves/trashes with the board (folder moves rename each board's sidecar;
+  trashes go to `trash/viewports/`) in `store.move`/`remove`, and `create`
+  clears any stale sidecar.
 - **Host allowlist** (`ALLOWED_HOSTS` in index.ts): requests whose Host is not
   localhost, `PUBLIC_URL`'s host or listed in `ALLOWED_HOSTS` get 403. With no
   login, this is the defence against DNS rebinding; keep it in front of every route.

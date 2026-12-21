@@ -124,6 +124,9 @@ export class BoardSession {
   private savedAppState = "";
   private savedFiles: Set<string>;
   private savedViewportKey = "";
+  /** A viewport we failed to save: still unsaved in truth, but not "dirty" again
+   *  until the view changes, so a failing sidecar cannot loop (or re-PUT the board). */
+  private failedViewportKey = "";
   private restoredViewport: Viewport | null;
   private timer: ReturnType<typeof setTimeout> | undefined;
   private firstChangeAt = 0;
@@ -222,7 +225,8 @@ export class BoardSession {
     const sceneDirty = !(hash === this.savedHash && appStateKey === this.savedAppState && files.length === 0);
     const viewport = viewportOf(x.getAppState());
     const viewportKey = viewportKeyOf(viewport);
-    if (!sceneDirty && viewportKey === this.savedViewportKey) return null;
+    const viewportDirty = viewportKey !== this.savedViewportKey && viewportKey !== this.failedViewportKey;
+    if (!sceneDirty && !viewportDirty) return null;
     return { elements, hash, appState, appStateKey, files, sceneDirty, viewport, viewportKey };
   }
 
@@ -249,9 +253,19 @@ export class BoardSession {
       }
       // Pan/zoom only: the board file is not rewritten, just the viewport sidecar.
       // (A viewport from another tab is never applied here — only restored on open.)
+      // Its own try/catch: the drawing above may already have saved, so a view
+      // failure must not report the board unsaved, and must not retry the board PUT
+      // (with this snapshot's old appState) either. It retries on the next view
+      // change; until then failedViewportKey keeps it out of the dirty check.
       if (snap.viewportKey !== this.savedViewportKey) {
-        await api.saveViewport(this.id, snap.viewport);
-        this.savedViewportKey = snap.viewportKey;
+        try {
+          await api.saveViewport(this.id, snap.viewport);
+          this.savedViewportKey = snap.viewportKey;
+          this.failedViewportKey = "";
+        } catch (err) {
+          this.failedViewportKey = snap.viewportKey;
+          console.error(`Saving the view of "${this.id}" failed (the board itself saved):`, err);
+        }
       }
       this.retryMs = 1000;
       this.setStatus("saved");

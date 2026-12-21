@@ -90,12 +90,39 @@ export class Store {
     return id ? path.join(this.boardsDir, ...id.split("/")) : this.boardsDir;
   }
 
+  // Flat, named by a hash of the board id: a folder's name can then never
+  // clash with a viewport file (a folder "A.viewport.json" beside board "A"
+  // used to make viewports/A.viewport.json a directory).
   private viewportFile(id: string) {
-    return path.join(this.viewportsDir, ...id.split("/")) + VIEWPORT_EXT;
+    return path.join(this.viewportsDir, createHash("sha256").update(id).digest("hex") + VIEWPORT_EXT);
   }
 
-  private viewportDir(id: string) {
-    return id ? path.join(this.viewportsDir, ...id.split("/")) : this.viewportsDir;
+  /** Every board id at or under a board/folder, captured before a move/trash renames the tree. */
+  private async boardIdsUnder(kind: Kind, id: string): Promise<string[]> {
+    if (kind === "board") return [id];
+    const out: string[] = [];
+    const walk = async (dirId: string) => {
+      for (const entry of await fs.readdir(this.dir(dirId), { withFileTypes: true })) {
+        if (entry.name.startsWith(".")) continue;
+        const child = dirId ? `${dirId}/${entry.name}` : entry.name;
+        if (entry.isDirectory()) await walk(child);
+        else if (entry.isFile() && entry.name.endsWith(BOARD_EXT)) out.push(child.slice(0, -BOARD_EXT.length));
+      }
+    };
+    await walk(id);
+    return out;
+  }
+
+  /** Rename one board's viewport sidecar (best effort: it is only a view). Any stale
+   *  file at the destination is cleared first, so a recreated board never resurrects it. */
+  private async moveViewport(from: string, to: string) {
+    const dst = this.viewportFile(to);
+    try {
+      await fs.rm(dst, { force: true });
+      await fs.rename(this.viewportFile(from), dst);
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== "ENOENT") console.error(`moving viewport of "${from}" failed:`, err);
+    }
   }
 
   private emit(event: StoreEvent) {
@@ -161,15 +188,16 @@ export class Store {
     return { scene: parseScene(text), etag: etagOf(text) };
   }
 
-  /** The saved zoom/pan for a board, or null if none was ever saved. A corrupt
-   *  sidecar is treated as none: the client then fits the content, as before. */
+  /** The saved zoom/pan for a board, or null if none was ever saved. Any read
+   *  problem (missing, corrupt, unreadable) is treated as none: the client then
+   *  fits the content, as before — a broken sidecar must never stop a board opening. */
   async readViewport(id: string): Promise<Viewport | null> {
     try {
       const data: unknown = JSON.parse(await fs.readFile(this.viewportFile(id), "utf8"));
       return isViewport(data) ? { zoom: data.zoom, scrollX: data.scrollX, scrollY: data.scrollY } : null;
     } catch (err) {
-      if ((err as NodeJS.ErrnoException).code === "ENOENT" || err instanceof SyntaxError) return null;
-      throw err;
+      if ((err as NodeJS.ErrnoException).code !== "ENOENT") console.error(`reading viewport of "${id}" failed:`, err);
+      return null;
     }
   }
 
@@ -182,8 +210,13 @@ export class Store {
       const target = this.viewportFile(id);
       await fs.mkdir(path.dirname(target), { recursive: true });
       const tmp = path.join(path.dirname(target), `.${path.basename(target)}.${randomUUID()}.tmp`);
-      await fs.writeFile(tmp, JSON.stringify({ zoom: viewport.zoom, scrollX: viewport.scrollX, scrollY: viewport.scrollY }));
-      await fs.rename(tmp, target);
+      try {
+        await fs.writeFile(tmp, JSON.stringify({ zoom: viewport.zoom, scrollX: viewport.scrollX, scrollY: viewport.scrollY }));
+        await fs.rename(tmp, target);
+      } catch (err) {
+        await fs.rm(tmp, { force: true }).catch(() => {});
+        throw err;
+      }
     });
   }
 
@@ -193,8 +226,13 @@ export class Store {
     await this.snapshot(id);
     // Write a hidden temp file next to the target, then rename: a reader sees the old file or the new one, never half.
     const tmp = path.join(path.dirname(target), `.${path.basename(target)}.${randomUUID()}.tmp`);
-    await fs.writeFile(tmp, text);
-    await fs.rename(tmp, target);
+    try {
+      await fs.writeFile(tmp, text);
+      await fs.rename(tmp, target);
+    } catch (err) {
+      await fs.rm(tmp, { force: true }).catch(() => {});
+      throw err;
+    }
     return etagOf(text);
   }
 
@@ -202,6 +240,8 @@ export class Store {
     return this.serial(async () => {
       if (await this.exists(id)) throw new HttpError(409, `a board named "${id}" already exists`);
       await fs.mkdir(this.dir(parentOf(id)), { recursive: true });
+      // A new board starts with no saved view, even if a stale sidecar was left behind.
+      await fs.rm(this.viewportFile(id), { force: true }).catch((err) => console.error(`clearing stale viewport of "${id}" failed:`, err));
       const etag = await this.write(id, scene);
       this.emit({ type: "tree" });
       this.emit({ type: "board", id, etag, by });
@@ -275,16 +315,13 @@ export class Store {
       if (taken && from.toLowerCase() !== to.toLowerCase()) {
         throw new HttpError(409, `a ${kind} named "${to}" already exists`);
       }
+      const boards = await this.boardIdsUnder(kind, from); // before the tree itself moves
       await fs.mkdir(path.dirname(dst), { recursive: true });
       await fs.rename(src, dst);
-      // The saved viewport follows the board (best effort: it is only a view).
-      const vsrc = kind === "board" ? this.viewportFile(from) : this.viewportDir(from);
-      const vdst = kind === "board" ? this.viewportFile(to) : this.viewportDir(to);
-      try {
-        await fs.mkdir(path.dirname(vdst), { recursive: true });
-        await fs.rename(vsrc, vdst);
-      } catch (err) {
-        if ((err as NodeJS.ErrnoException).code !== "ENOENT") console.error(`moving viewport of "${from}" failed:`, err);
+      // Each saved viewport follows its board (best effort: it is only a view). With
+      // flat hashed filenames a folder move renames every board's sidecar individually.
+      for (const oldId of boards) {
+        await this.moveViewport(oldId, kind === "board" ? to : to + oldId.slice(from.length));
       }
       this.emit({ type: "moved", kind, from, to });
       this.emit({ type: "tree" });
@@ -300,14 +337,25 @@ export class Store {
       });
       const stamp = new Date().toISOString().replace(/[:.]/g, "-");
       const name = `${stamp} ${id.replaceAll("/", " ∕ ")}${kind === "board" ? BOARD_EXT : ""}`;
+      const boards = await this.boardIdsUnder(kind, id); // before the tree itself moves
       await fs.rename(src, path.join(this.trashDir, name));
-      // Trash the saved viewport with the board (best effort).
-      const vsrc = kind === "board" ? this.viewportFile(id) : this.viewportDir(id);
-      const vdst = path.join(this.trashDir, name + (kind === "board" ? VIEWPORT_EXT : ""));
-      try {
-        await fs.rename(vsrc, vdst);
-      } catch (err) {
-        if ((err as NodeJS.ErrnoException).code !== "ENOENT") console.error(`trashing viewport of "${id}" failed:`, err);
+      // Trash the saved viewports with the boards, under trash/viewports/ (their own
+      // namespaced folder, so a trashed folder can never collide with its own views).
+      // Best effort: a missing sidecar is normal, and creates no folder by itself.
+      for (const boardId of boards) {
+        const vsrc = this.viewportFile(boardId);
+        try {
+          await fs.stat(vsrc);
+        } catch {
+          continue;
+        }
+        const vdst = path.join(this.trashDir, "viewports", `${stamp} ${boardId.replaceAll("/", " ∕ ")}${VIEWPORT_EXT}`);
+        try {
+          await fs.mkdir(path.dirname(vdst), { recursive: true });
+          await fs.rename(vsrc, vdst);
+        } catch (err) {
+          console.error(`trashing viewport of "${boardId}" failed:`, err);
+        }
       }
       this.emit({ type: "deleted", kind, id });
       this.emit({ type: "tree" });
