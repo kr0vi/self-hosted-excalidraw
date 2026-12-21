@@ -42,8 +42,8 @@ const prefs = {
 };
 
 // The shape library is kept on the server too, so it follows you between devices.
-// It can be megabytes (icon packs), and every board mounts its own editor, so the
-// page loads it once and reuses it. A save always re-reads the server first:
+// It can be megabytes (icon packs), so the page loads it once and reuses it.
+// A save always re-reads the server first:
 // Excalidraw applies its change on top of that, so additions made elsewhere stay.
 let libraryCache: Promise<LibraryItems> | null = null;
 const fetchLibrary = () =>
@@ -63,9 +63,6 @@ const libraryAdapter: LibraryPersistenceAdapter = {
 };
 
 const isNarrow = () => window.innerWidth < NARROW;
-
-const LEAVE_MS = 140; // matches .is-leaving in app.css
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 function idFromPath(): string | null {
   const match = location.pathname.match(/^\/b\/(.+)$/);
@@ -124,8 +121,7 @@ export function App() {
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set(JSON.parse(prefs.get("boards.expanded") ?? "[]")));
   const [filter, setFilter] = useState("");
   const [fatal, setFatal] = useState<string | null>(null);
-  const [leaving, setLeaving] = useState(false);
-  const listScroll = useRef(0); // the board list remounts with each board; keep its place
+  const listScroll = useRef(0); // kept-and-restored list scroll (panel remounts when closed/reopened)
   const sessionRef = useRef<BoardSession | null>(null);
   const excalidrawRef = useRef<ExcalidrawImperativeAPI | null>(null);
   const openSeq = useRef(0);
@@ -207,25 +203,27 @@ export function App() {
       setSidebarClosing(false);
       setSidebarAnimateIn(false);
       const seq = ++openSeq.current;
-      // Page turn: the old board slides out while the new one loads, then the new one slides in (app.css).
-      const turning = sessionRef.current !== null;
-      if (turning) setLeaving(true);
-      try {
-        await sessionRef.current?.flush();
-        const [loaded] = await Promise.all([api.board(id), turning ? sleep(LEAVE_MS) : null]);
-        if (seq !== openSeq.current) return; // another board was picked meanwhile
-        // The old editor unmounts with the next render; close its session while it can still be read.
-        void sessionRef.current?.close();
-        const next = new BoardSession(id, loaded, setStatus);
-        sessionRef.current = next;
-        excalidrawRef.current = null;
-        setExcalidraw(null);
-        setStatus("saved");
-        setSession(next);
-        show(id, how);
-      } finally {
-        if (seq === openSeq.current) setLeaving(false);
+      await sessionRef.current?.flush();
+      const loaded = await api.board(id);
+      if (seq !== openSeq.current) return; // another board was picked meanwhile
+      // Close the previous session while the (shared) editor still shows its
+      // board, so its last snapshot is read from the right scene. Then swap
+      // the new board's scene into the same editor: the toolbar, menus and
+      // Boards sidebar never unmount, so only the board content changes.
+      // The swap's onChange still reaches this render's handler (the closed
+      // session), which ignores it. First mount has no editor yet and uses
+      // the new session's initialData instead (handled by the render below).
+      const editor = excalidrawRef.current;
+      void sessionRef.current?.close();
+      const next = new BoardSession(id, loaded, setStatus);
+      sessionRef.current = next;
+      setStatus("saved");
+      if (editor) {
+        next.attach(editor);
+        next.loadIntoEditor();
       }
+      setSession(next);
+      show(id, how);
     },
     [show],
   );
@@ -477,9 +475,8 @@ export function App() {
   const saveFailed = status === "error" || status === "offline" || status === "gone";
 
   return (
-    <div className={leaving ? "app is-leaving" : "app"} data-theme={theme}>
+    <div className="app" data-theme={theme}>
       <Excalidraw
-        key={session.key}
         initialData={session.initialData(
           { openSidebar: sidebarOpen ? { name: SIDEBAR } : null },
           sidebarOpen && docked && !isNarrow() ? SIDEBAR_PX : 0,

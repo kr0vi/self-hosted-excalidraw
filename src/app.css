@@ -36,21 +36,12 @@ body {
   color: #868e96;
 }
 
-/* ---------- board change: a short page turn ----------
-   Only the canvases move, so the toolbar and sidebar stay still. A new board
-   mounts new canvases, which runs board-in; App adds .is-leaving while the
-   next board loads (LEAVE_MS in App.tsx matches the 140ms here). */
+/* ---------- first load ----------
+   The editor mounts once and boards swap in place inside it (App.tsx), so this
+   runs a single time on page load — board switches have no page-turn at all. */
 
 .app .excalidraw__canvas {
   animation: board-in 220ms cubic-bezier(0.2, 0.7, 0.3, 1) both;
-}
-
-.app.is-leaving .excalidraw__canvas {
-  opacity: 0;
-  transform: translateX(-16px);
-  transition:
-    opacity 140ms ease-in,
-    transform 140ms ease-in;
 }
 
 @keyframes board-in {
@@ -63,10 +54,6 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .app .excalidraw__canvas {
     animation-name: board-fade;
-  }
-
-  .app.is-leaving .excalidraw__canvas {
-    transform: none;
   }
 
   @keyframes board-fade {

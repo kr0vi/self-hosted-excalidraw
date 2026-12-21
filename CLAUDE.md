@@ -9,8 +9,10 @@ bump. Do not vendor or patch the package.
 
 ## Layout
 
-- `src/` — the web app (Vite + React). `App.tsx` mounts `<Excalidraw>` once per
-  open board (`key={session.key}`), with the Boards sidebar (`BoardsPanel.tsx`).
+- `src/` — the web app (Vite + React). `App.tsx` mounts `<Excalidraw>` **once**
+  for the page; switching boards swaps the scene in place inside the same
+  editor (`BoardSession.loadIntoEditor`: `updateScene` + `history.clear()`),
+  so the toolbar and Boards sidebar (`BoardsPanel.tsx`) never remount or blink.
   `session.ts` is all sync logic for one open board.
 - `server/` — Express. `store.ts` (files, one write queue, events, history), `scene.ts`
   (file format, merge), `edit.ts` (what MCP tools do to a scene), `library.ts`
@@ -36,8 +38,10 @@ bump. Do not vendor or patch the package.
   path. As a consequence "Open" (replace the scene from a file) is not in the
   menu: it would merge, not replace.
 - **A left board is closed** (`BoardSession.close()`, called in `open()` while
-  the old editor is still mounted). A closed session never reads its editor,
-  saves from it, or reports status.
+  the shared editor still shows the old board, before `loadIntoEditor()` swaps
+  the scene). A closed session never reads its editor (it now shows another
+  board), saves from it, or reports status — that is also what makes the swap's
+  `onChange` harmless: it still reaches the old session's handler and is ignored.
 - **History**: before overwriting a board the store copies the old file to
   `$DATA_DIR/history/<board>/<time>.excalidraw`, at most every 10 minutes,
   newest 50 kept. Restore = copy one back over the board.

@@ -108,12 +108,9 @@ type Snapshot = {
   viewportKey: string;
 };
 
-let nextKey = 1;
-
 export class BoardSession {
-  /** Changes when the board is renamed or moved; `key` does not. */
+  /** Changes when the board is renamed or moved. */
   id: string;
-  readonly key = nextKey++;
   status: SaveStatus = "saved";
   error = "";
   private excalidraw: ExcalidrawImperativeAPI | null = null;
@@ -132,8 +129,8 @@ export class BoardSession {
   private firstChangeAt = 0;
   private queue: Promise<void> = Promise.resolve();
   private retryMs = 1000;
-  /** Set once the board is left. Its editor unmounts and then reports an empty
-   *  scene, so from here on nothing may read it, save from it or show status. */
+  /** Set once the board is left. The shared editor now shows another board, so
+   *  from here on nothing may read it, save from it or show status. */
   private closed = false;
   private onStatus: (status: SaveStatus) => void;
 
@@ -147,20 +144,60 @@ export class BoardSession {
     this.onStatus = onStatus;
   }
 
+  /** Where to open this board: exactly where it was left, or fitted to its
+   *  content when no viewport was ever saved for it. */
+  private viewForBoard(elements: readonly ExcalidrawElement[], sidebarPx: number) {
+    return this.restoredViewport
+      ? { zoom: { value: this.restoredViewport.zoom as AppState["zoom"]["value"] }, scrollX: this.restoredViewport.scrollX, scrollY: this.restoredViewport.scrollY }
+      : viewFor(elements, sidebarPx);
+  }
+
   /** `sidebarPx`: how much of the canvas the docked sidebar will cover (0 if none). */
   initialData(appState: Partial<AppState>, sidebarPx: number): ExcalidrawInitialDataState {
     if (!this.initial) {
       const data = restore(this.loaded, null, null, { repairBindings: true });
       this.savedHash = hashElementsVersion(data.elements);
       this.savedAppState = JSON.stringify(boardAppState(data.appState as AppState));
-      // Reopen exactly where the user left this board; fit the content only
-      // when no viewport was ever saved for it.
-      const view = this.restoredViewport
-        ? { zoom: { value: this.restoredViewport.zoom as AppState["zoom"]["value"] }, scrollX: this.restoredViewport.scrollX, scrollY: this.restoredViewport.scrollY }
-        : viewFor(data.elements, sidebarPx);
+      const view = this.viewForBoard(data.elements, sidebarPx);
       this.initial = { elements: data.elements, appState: { ...data.appState, ...appState, ...view }, files: data.files, scrollToContent: !view };
     }
     return this.initial;
+  }
+
+  /**
+   * Load this board into the already-mounted editor, replacing the previous
+   * board's scene in place (App keeps one Excalidraw alive across boards, so
+   * the toolbar, menus and Boards sidebar never remount or blink). Call only
+   * after attach() and after the previous session is closed: the swap's
+   * onChange still reaches the old (closed) session's handler and is ignored,
+   * and the undo history is cleared so Ctrl+Z cannot resurrect the old board.
+   */
+  loadIntoEditor() {
+    const x = this.excalidraw;
+    if (!x) return;
+    const data = restore(this.loaded, null, null, { repairBindings: true });
+    this.savedHash = hashElementsVersion(data.elements);
+    this.savedAppState = JSON.stringify(boardAppState(data.appState as AppState));
+    const view = this.viewForBoard(data.elements, dockedSidebarPx()) ?? {
+      zoom: { value: 1 as AppState["zoom"]["value"] },
+      scrollX: 0,
+      scrollY: 0,
+    };
+    const files = Object.values(data.files ?? {});
+    if (files.length) x.addFiles(files);
+    x.updateScene({
+      elements: data.elements,
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      appState: {
+        ...boardAppState(data.appState as AppState),
+        ...view,
+        selectedElementIds: {},
+        editingTextElement: null,
+        resizingElement: null,
+      } as any,
+      captureUpdate: CaptureUpdateAction.NEVER,
+    });
+    x.history.clear();
   }
 
   attach(excalidraw: ExcalidrawImperativeAPI) {
