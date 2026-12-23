@@ -10,8 +10,9 @@ bump. Do not vendor or patch the package.
 ## Layout
 
 - `src/` — the web app (Vite + React). Routes: `/` is the dashboard
-  (`Dashboard.tsx`, cards with `exportToBlob` thumbnails, recently visited
-  tracked in `visits.ts`); `/b/...` is `BoardView` in `App.tsx`, which mounts
+  (`Dashboard.tsx`: every board as a card with an `exportToBlob` thumbnail in
+  one Recently modified section, newest first; sidebar folders filter it);
+  `/b/...` is `BoardView` in `App.tsx`, which mounts
   `<Excalidraw>` **once**; switching boards swaps the scene in place inside
   the same editor (`BoardSession.loadIntoEditor`: `updateScene` +
   `history.clear()`), so the toolbar and Boards sidebar (`BoardsPanel.tsx`)

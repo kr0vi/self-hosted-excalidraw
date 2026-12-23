@@ -8,7 +8,6 @@ import { Dashboard } from "./Dashboard";
 import { PanelLeftIcon } from "./icons";
 import { BoardSession, SIDEBAR_PX, type SaveStatus } from "./session";
 import { freeName } from "./tree";
-import { recordVisit } from "./visits";
 
 const SIDEBAR = "boards";
 const NARROW = 900; // below this the sidebar cannot dock, and covers the canvas
@@ -186,7 +185,6 @@ function BoardView({ onGoDashboard }: { onGoDashboard(): void }) {
   const show = useCallback(
     (id: string, how: "push" | "replace" | "none") => {
       setCurrentId(id);
-      recordVisit(id);
       document.title = `${nameOf(id)} · Excalidraw`;
       if (how === "push") history.pushState(null, "", boardPath(id));
       if (how === "replace") history.replaceState(null, "", boardPath(id));

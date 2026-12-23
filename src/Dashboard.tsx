@@ -1,14 +1,13 @@
-// The dashboard at `/`: every board as a card (with a generated thumbnail),
-// grouped by folder, plus recently modified / recently visited sections.
-// Clicking a card opens the board at /b/<path>. Styling: dashboard.css
-// (this page lives outside <Excalidraw>, so it carries its own theme vars).
+// The dashboard at `/`: every board as a card (with a generated thumbnail)
+// in one Recently modified section, newest first. The sidebar folders filter
+// narrows it to a folder. Clicking a card opens the board at /b/<path>.
+// Styling: dashboard.css (outside <Excalidraw>, so it carries its own vars).
 import { exportToBlob } from "@excalidraw/excalidraw";
 import type { NonDeleted } from "@excalidraw/excalidraw/element/types";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, boardPath, nameOf, parentOf, type Tree } from "./api";
 import { BoardIcon, DashboardIcon, FolderIcon, FolderOpenIcon, FolderPlusIcon, PlusIcon, SearchIcon } from "./icons";
 import { type BoardNode, type FolderNode, buildTree, freeName, timeAgo } from "./tree";
-import { loadVisits, recordVisit } from "./visits";
 
 const SHORTCUT_HINT = /Mac|iPhone|iPad/i.test(navigator.userAgent) ? "⌘ K" : "Ctrl K";
 
@@ -20,20 +19,6 @@ function initialTheme(): "light" | "dark" {
     // fall through to the OS preference
   }
   return matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
-}
-
-type Group = { id: string; label: string; boards: BoardNode[] };
-
-function collectGroups(root: FolderNode): Group[] {
-  const out: Group[] = [{ id: "", label: "Main", boards: root.boards }];
-  const walk = (node: FolderNode) => {
-    for (const f of node.folders) {
-      out.push({ id: f.id, label: f.id, boards: f.boards });
-      walk(f);
-    }
-  };
-  walk(root);
-  return out;
 }
 
 function flattenFolders(root: FolderNode): { id: string; name: string; depth: number; count: number }[] {
@@ -191,7 +176,6 @@ export function Dashboard({ onOpenBoard }: { onOpenBoard(id: string): void }) {
 
   const openBoard = useCallback(
     (id: string) => {
-      recordVisit(id);
       onOpenBoard(id);
     },
     [onOpenBoard],
@@ -203,7 +187,6 @@ export function Dashboard({ onOpenBoard }: { onOpenBoard(id: string): void }) {
     const taken = tree.boards.filter((b) => parentOf(b.id) === folder).map((b) => nameOf(b.id));
     try {
       const { id } = await api.createBoard(folder, freeName("Untitled", taken));
-      recordVisit(id);
       onOpenBoard(id);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -230,18 +213,6 @@ export function Dashboard({ onOpenBoard }: { onOpenBoard(id: string): void }) {
     [tree],
   );
   const byUpdatedDesc = useMemo(() => [...boards].sort((a, b) => b.updated - a.updated), [boards]);
-  const recentModified = byUpdatedDesc.slice(0, 8);
-  const recentVisited = useMemo(() => {
-    const visits = loadVisits();
-    const byId = new Map(boards.map((b) => [b.id, b]));
-    return Object.entries(visits)
-      .filter(([id]) => byId.has(id))
-      .sort((a, b) => b[1] - a[1])
-      .slice(0, 8)
-      .map(([id]) => byId.get(id)!);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [boards]);
-  const groups = useMemo(() => (root ? collectGroups(root) : []), [root]);
   const folders = useMemo(() => (root ? flattenFolders(root) : []), [root]);
   const folderBoards = useMemo(() => (root && selectedFolder ? subtreeBoards(root, selectedFolder) : []), [root, selectedFolder]);
 
@@ -412,29 +383,10 @@ export function Dashboard({ onOpenBoard }: { onOpenBoard(id: string): void }) {
                 </button>
               </div>
             ) : (
-              <>
-                {recentModified.length > 0 && (
-                  <section className="dash-section">
-                    <h2>Recently modified</h2>
-                    {grid(recentModified)}
-                  </section>
-                )}
-                {recentVisited.length > 0 && (
-                  <section className="dash-section">
-                    <h2>Recently visited</h2>
-                    {grid(recentVisited)}
-                  </section>
-                )}
-                {groups.map(
-                  (g) =>
-                    g.boards.length > 0 && (
-                      <section className="dash-section" key={g.id || "/"}>
-                        <h2>{g.label}</h2>
-                        {grid(g.boards)}
-                      </section>
-                    ),
-                )}
-              </>
+              <section className="dash-section">
+                <h2>Recently modified</h2>
+                {grid(byUpdatedDesc)}
+              </section>
             )}
           </>
         )}

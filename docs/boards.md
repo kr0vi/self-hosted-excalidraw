@@ -20,11 +20,12 @@ menu); it opens on the left. On a wide screen it can stay docked (the pin icon).
 | Delete | `⋯` → Move to trash |
 | Find | Type in the search box; Enter opens the first match |
 
-The app starts at `/`, the dashboard: recently modified and recently visited
-boards, then every board grouped by folder, each as a card with a generated
-thumbnail. Click a card to open that board (at `/b/<folder>/<board>`); the
-**Dashboard** row at the top of the Boards sidebar takes you back. A board URL
-opened directly (bookmark, MCP link) loads that board as before.
+The app starts at `/`, the dashboard: every board as a card (with a generated
+thumbnail) in one **Recently modified** section, newest first; picking a folder
+in the dashboard sidebar narrows it to that folder. Click a card to open that
+board (at `/b/<folder>/<board>`); the **Dashboard** row at the top of the Boards
+sidebar takes you back. A board URL opened directly (bookmark, MCP link) loads
+that board as before.
 
 ## Where boards are stored
 
