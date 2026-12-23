@@ -31,6 +31,19 @@ export function buildTree(tree: Tree): FolderNode {
   return root;
 }
 
+/** "a few seconds ago", "5 minutes ago", "3 hours ago", "2 days ago", else a date. */
+export function timeAgo(ts: number, now = Date.now()): string {
+  const s = Math.max(0, (now - ts) / 1000);
+  if (s < 45) return "a few seconds ago";
+  const m = Math.round(s / 60);
+  if (m < 60) return `${m} minute${m === 1 ? "" : "s"} ago`;
+  const h = Math.round(m / 60);
+  if (h < 24) return `${h} hour${h === 1 ? "" : "s"} ago`;
+  const d = Math.round(h / 24);
+  if (d < 30) return `${d} day${d === 1 ? "" : "s"} ago`;
+  return new Date(ts).toLocaleDateString();
+}
+
 /** A name like "Untitled", "Untitled 2", ... that is free in `taken`. */
 export function freeName(base: string, taken: Iterable<string>): string {
   const names = new Set([...taken].map((n) => n.toLowerCase()));

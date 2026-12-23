@@ -24,7 +24,7 @@ cd excalidraw-boards
 docker compose up -d
 ```
 
-The first start builds the image, which takes a minute or two. Then open **http://localhost:3000** and start drawing. Boards are saved in `./data/boards`.
+The first start builds the image, which takes a minute or two. Then open **http://localhost:3000** — the dashboard lists every board; click one (or create a new board) and start drawing. Boards are saved in `./data/boards`.
 
 > [!WARNING]
 > There is no login. Anyone who can reach the port can read and edit every board. Keep it on your machine or a private network (Tailscale, WireGuard, a VPN). See [self-hosting](docs/self-hosting.md).

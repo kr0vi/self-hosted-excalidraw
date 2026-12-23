@@ -3,8 +3,8 @@
 import { type DragEvent, type MouseEvent, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { type Kind, type Tree, nameOf, parentOf } from "./api";
-import { BoardIcon, ChevronIcon, FolderIcon, FolderOpenIcon, FolderPlusIcon, MoreIcon, MoveIcon, PencilIcon, PlusIcon, SearchIcon, TrashIcon } from "./icons";
-import { type FolderNode, buildTree, freeName } from "./tree";
+import { BoardIcon, ChevronIcon, DashboardIcon, FolderIcon, FolderOpenIcon, FolderPlusIcon, MoreIcon, MoveIcon, PencilIcon, PlusIcon, SearchIcon, TrashIcon } from "./icons";
+import { type FolderNode, buildTree, freeName, timeAgo } from "./tree";
 
 export type BoardActions = {
   open(id: string): void;
@@ -22,9 +22,11 @@ type Props = {
   onExpand(id: string, open: boolean): void;
   filter: string;
   onFilter(value: string): void;
-  /** Scroll position of the list, kept by the caller: the panel remounts with every board. */
+  /** Scroll position of the list, kept by the caller: the panel remounts when closed/reopened. */
   scroll: { current: number };
   actions: BoardActions;
+  /** Navigate to the dashboard at `/` (flushes the open board first, in App). */
+  onDashboard?: () => void;
   /** Set by the Ctrl/Cmd-K shortcut in App: focus the search box, then clear it via onSearchFocused. */
   focusSearch: boolean;
   onSearchFocused(): void;
@@ -32,18 +34,7 @@ type Props = {
 
 const SHORTCUT_HINT = /Mac|iPhone|iPad/i.test(navigator.userAgent) ? "⌘ K" : "Ctrl K";
 
-/** "a few seconds ago", "5m ago", "3h ago", "2 days ago", else a date. */
-function timeAgo(ts: number, now = Date.now()): string {
-  const s = Math.max(0, (now - ts) / 1000);
-  if (s < 45) return "a few seconds ago";
-  const m = Math.round(s / 60);
-  if (m < 60) return `${m} minute${m === 1 ? "" : "s"} ago`;
-  const h = Math.round(m / 60);
-  if (h < 24) return `${h} hour${h === 1 ? "" : "s"} ago`;
-  const d = Math.round(h / 24);
-  if (d < 30) return `${d} day${d === 1 ? "" : "s"} ago`;
-  return new Date(ts).toLocaleDateString();
-}
+// timeAgo lives in tree.ts (shared with the dashboard).
 
 type Entry = { kind: Kind; id: string };
 type Draft = { kind: Kind; folder: string; initial: string };
@@ -183,7 +174,7 @@ function EntryMenu({ menu, root, host, close, onView, onCreate, onRename, action
   );
 }
 
-export function BoardsPanel({ tree, currentId, expanded, onExpand, filter, onFilter, scroll, actions, focusSearch, onSearchFocused }: Props) {
+export function BoardsPanel({ tree, currentId, expanded, onExpand, filter, onFilter, scroll, actions, onDashboard, focusSearch, onSearchFocused }: Props) {
   const root = useMemo(() => buildTree(tree), [tree]);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [renaming, setRenaming] = useState<Entry | null>(null);
@@ -364,6 +355,14 @@ export function BoardsPanel({ tree, currentId, expanded, onExpand, filter, onFil
 
   return (
     <div className="bp" ref={panel}>
+      {onDashboard && (
+        <div className="bp-navrow">
+          <button type="button" className="bp-navrow-btn" onClick={onDashboard}>
+            {DashboardIcon}
+            <span>Dashboard</span>
+          </button>
+        </div>
+      )}
       <div className="bp-searchrow">
         <label className="bp-search">
           {SearchIcon}

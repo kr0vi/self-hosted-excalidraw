@@ -4,9 +4,11 @@ import type { AppState, ExcalidrawImperativeAPI, LibraryItems, UIOptions } from 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CLIENT_ID, type Kind, type ServerEvent, type Tree, api, boardPath, joinId, nameOf, parentOf } from "./api";
 import { type BoardActions, BoardsPanel } from "./BoardsPanel";
+import { Dashboard } from "./Dashboard";
 import { PanelLeftIcon } from "./icons";
 import { BoardSession, SIDEBAR_PX, type SaveStatus } from "./session";
 import { freeName } from "./tree";
+import { recordVisit } from "./visits";
 
 const SIDEBAR = "boards";
 const NARROW = 900; // below this the sidebar cannot dock, and covers the canvas
@@ -111,7 +113,7 @@ function BoardsSidebarCloseHook({ onClose }: { onClose(): void }) {
   return <span ref={ref} hidden />;
 }
 
-export function App() {
+function BoardView({ onGoDashboard }: { onGoDashboard(): void }) {
   const [tree, setTree] = useState<Tree | null>(null);
   const [session, setSession] = useState<BoardSession | null>(null);
   const [currentId, setCurrentId] = useState<string | null>(null);
@@ -184,6 +186,7 @@ export function App() {
   const show = useCallback(
     (id: string, how: "push" | "replace" | "none") => {
       setCurrentId(id);
+      recordVisit(id);
       document.title = `${nameOf(id)} · Excalidraw`;
       if (how === "push") history.pushState(null, "", boardPath(id));
       if (how === "replace") history.replaceState(null, "", boardPath(id));
@@ -324,6 +327,15 @@ export function App() {
       else await openRecent();
     })().catch((err) => setFatal(err instanceof Error ? err.message : String(err)));
   }, [refreshTree, open, openRecent]);
+
+  // Leaving for the dashboard unmounts the editor: capture the final snapshot
+  // (elements + viewport) while it is still mounted, as open() does per switch.
+  useEffect(
+    () => () => {
+      void sessionRef.current?.close();
+    },
+    [],
+  );
 
   // Ctrl/Cmd+K opens Boards search — but Excalidraw owns the same chord for
   // "add link", so only take it where Excalidraw would not: not while typing in
@@ -601,6 +613,9 @@ export function App() {
             scroll={listScroll}
             onFilter={setFilter}
             actions={actions}
+            onDashboard={() => {
+              void sessionRef.current?.flush().then(onGoDashboard);
+            }}
             focusSearch={focusSearch}
             onSearchFocused={clearFocusSearch}
           />
@@ -608,4 +623,24 @@ export function App() {
       </Excalidraw>
     </div>
   );
+}
+
+/**
+ * Routes: `/` is the dashboard (every board as a card); `/b/<path>` is the
+ * board editor above. Board-to-board navigation (including back/forward)
+ * stays inside BoardView; only crossing to/from `/` unmounts it.
+ */
+export function App() {
+  const [path, setPath] = useState(() => location.pathname);
+  useEffect(() => {
+    const onPop = () => setPath(location.pathname);
+    addEventListener("popstate", onPop);
+    return () => removeEventListener("popstate", onPop);
+  }, []);
+  const go = useCallback((to: string) => {
+    if (to !== location.pathname) history.pushState(null, "", to);
+    setPath(to);
+  }, []);
+  if (path === "/b" || path.startsWith("/b/")) return <BoardView onGoDashboard={() => go("/")} />;
+  return <Dashboard onOpenBoard={(id) => go(boardPath(id))} />;
 }

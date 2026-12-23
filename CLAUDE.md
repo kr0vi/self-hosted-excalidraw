@@ -9,11 +9,15 @@ bump. Do not vendor or patch the package.
 
 ## Layout
 
-- `src/` — the web app (Vite + React). `App.tsx` mounts `<Excalidraw>` **once**
-  for the page; switching boards swaps the scene in place inside the same
-  editor (`BoardSession.loadIntoEditor`: `updateScene` + `history.clear()`),
-  so the toolbar and Boards sidebar (`BoardsPanel.tsx`) never remount or blink.
-  `session.ts` is all sync logic for one open board.
+- `src/` — the web app (Vite + React). Routes: `/` is the dashboard
+  (`Dashboard.tsx`, cards with `exportToBlob` thumbnails, recently visited
+  tracked in `visits.ts`); `/b/...` is `BoardView` in `App.tsx`, which mounts
+  `<Excalidraw>` **once**; switching boards swaps the scene in place inside
+  the same editor (`BoardSession.loadIntoEditor`: `updateScene` +
+  `history.clear()`), so the toolbar and Boards sidebar (`BoardsPanel.tsx`)
+  never remount or blink. `session.ts` is all sync logic for one open board.
+  Leaving for the dashboard unmounts `BoardView`, whose cleanup closes the
+  session as a backstop to the flush in `open()`'s dashboard navigation.
 - `server/` — Express. `store.ts` (files, one write queue, events, history), `scene.ts`
   (file format, merge), `edit.ts` (what MCP tools do to a scene), `library.ts`
   (placing library icons for agents), `mcp.ts` (tool definitions), `guide.ts`

@@ -13,14 +13,18 @@ menu); it opens on the left. On a wide screen it can stay docked (the pin icon).
 | To | Do |
 |---|---|
 | Create a board or folder | `+` (board) or the folder icon at the top; inside a folder, its `⋯` menu |
-| Open a board | Click it. Its URL is `/b/<folder>/<board>`, so you can bookmark it |
+| Open a board | Click it (here or on the dashboard). Its URL is `/b/<folder>/<board>`, so you can bookmark it |
+| Back to the dashboard | **Dashboard** at the top of this sidebar — `/` lists every board as cards |
 | Rename | Double-click, or `⋯` → Rename |
 | Move | Drag onto a folder (or onto empty space for the top level), or `⋯` → Move to… |
 | Delete | `⋯` → Move to trash |
 | Find | Type in the search box; Enter opens the first match |
 
-When the app starts it opens the board in the URL, else the board changed most
-recently, else it makes an "Untitled" one.
+The app starts at `/`, the dashboard: recently modified and recently visited
+boards, then every board grouped by folder, each as a card with a generated
+thumbnail. Click a card to open that board (at `/b/<folder>/<board>`); the
+**Dashboard** row at the top of the Boards sidebar takes you back. A board URL
+opened directly (bookmark, MCP link) loads that board as before.
 
 ## Where boards are stored
 
