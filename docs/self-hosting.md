@@ -82,7 +82,7 @@ Caddy passes the original `Host` header, so that name must be the host of
 
 | Variable | Default | |
 |---|---|---|
-| `PORT` | `3000` in the Docker image (`3779` when run bare) | Port the server listens on |
+| `PORT` | `3000` | Port the server listens on |
 | `DATA_DIR` | `./data` (`/data` in the image) | Boards, trash, history and the library |
 | `PUBLIC_URL` | `http://localhost:$PORT` | The URL you open the app at. Used for board links in MCP results, and its host name is allowed (below) |
 | `ALLOWED_HOSTS` | none | More host names the server answers to, comma-separated (`board.lan,192.168.1.5`); `*` turns the check off |

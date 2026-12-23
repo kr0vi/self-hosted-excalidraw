@@ -37,7 +37,7 @@ Node.js 22 or newer:
 ```sh
 npm install
 npm run build
-npm start            # http://localhost:3779, boards in ./data
+npm start            # http://localhost:3000, boards in ./data
 ```
 
 </details>

@@ -2,12 +2,12 @@
 
 ```sh
 npm install
-npm run dev     # UI on http://localhost:5173 (hot reload), API and MCP on :3779, boards in ./data
+npm run dev     # UI on http://localhost:5173 (hot reload), API and MCP on :3000, boards in ./data
 npm test        # unit tests (run `npm run build` once first: some use the built converter)
 npm run typecheck
 ```
 
-`node scripts/mcp-smoke.mjs http://localhost:3779/mcp` runs every MCP tool against
+`node scripts/mcp-smoke.mjs http://localhost:3000/mcp` runs every MCP tool against
 a running server (it creates a board under `Work/`).
 
 ## How it fits together

@@ -41,6 +41,6 @@ export default defineConfig({
     },
   },
   server: {
-    proxy: { "/api": "http://localhost:3779", "/mcp": "http://localhost:3779" },
+    proxy: { "/api": "http://localhost:3000", "/mcp": "http://localhost:3000" },
   },
 });

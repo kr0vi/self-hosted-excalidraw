@@ -1,4 +1,4 @@
-// Smoke test against a running server: node scripts/mcp-smoke.mjs http://localhost:3779/mcp
+// Smoke test against a running server: node scripts/mcp-smoke.mjs http://localhost:3000/mcp
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 const client = new Client({ name: "smoke", version: "1" });

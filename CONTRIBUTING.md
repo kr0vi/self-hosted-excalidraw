@@ -28,7 +28,7 @@ approach. It saves you from writing code that does not fit.
    If you touched the editor or saving (`src/session.ts`, `src/App.tsx`), switch
    between boards that have content and check that the board files on disk did
    not change. If you touched the MCP tools, run
-   `node scripts/mcp-smoke.mjs http://localhost:3779/mcp`.
+   `node scripts/mcp-smoke.mjs http://localhost:3000/mcp`.
 
 5. Open a pull request against `main` and fill in the template.
 

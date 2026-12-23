@@ -11,7 +11,7 @@ import { cleanFolder, cleanId, joinId } from "./paths.ts";
 import { isElementList } from "./scene.ts";
 import { type Kind, Store, type StoreEvent, isViewport } from "./store.ts";
 
-const PORT = Number(process.env.PORT ?? 3779);
+const PORT = Number(process.env.PORT ?? 3000);
 const DATA_DIR = path.resolve(process.env.DATA_DIR ?? "data");
 const PUBLIC_URL = (process.env.PUBLIC_URL ?? `http://localhost:${PORT}`).replace(/\/+$/, "");
 const CLIENT_DIR = path.join(import.meta.dirname, "..", "client");
