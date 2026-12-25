@@ -4,8 +4,15 @@
 .dashboard {
   --dash-font: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   display: flex;
+  gap: 12px;
+  box-sizing: border-box;
   height: 100dvh;
+  padding: 12px;
   background: var(--dash-bg);
+  /* One continuous dotted canvas behind sidebar, main and activity alike. */
+  background-image: radial-gradient(var(--dash-dot) 1px, transparent 1px);
+  background-size: 22px 22px;
+  background-position: 0 0;
   color: var(--dash-text);
   font-family: var(--dash-font);
   font-size: 0.875rem;
@@ -63,8 +70,10 @@
   flex-direction: column;
   width: 260px;
   min-height: 0;
+  overflow: hidden;
+  border: 1px solid var(--dash-border);
+  border-radius: 14px;
   background: var(--dash-sidebar-bg);
-  border-right: 1px solid var(--dash-border);
 }
 
 .dash-brand {
@@ -145,7 +154,7 @@
   height: 2rem;
   padding: 0 0.5rem;
   border: 0;
-  border-radius: 5px;
+  border-radius: 8px;
   background: transparent;
   color: inherit;
   font: inherit;
@@ -282,10 +291,7 @@
   flex: 1;
   min-width: 0;
   overflow-y: auto;
-  padding: 1.5rem 2rem 3rem;
-  background-image: radial-gradient(var(--dash-dot) 1px, transparent 1px);
-  background-size: 22px 22px;
-  background-position: 0 0;
+  padding: 0.5rem 1.25rem 3rem;
 }
 
 .dash-header {
@@ -322,7 +328,7 @@
   height: 2.25rem;
   padding: 0 0.9rem;
   border: 0;
-  border-radius: 6px;
+  border-radius: 8px;
   background: var(--dash-accent);
   color: var(--dash-on-accent);
   font-family: var(--dash-font);
@@ -336,10 +342,10 @@
 }
 
 .dash-tip {
-  display: flex;
+  display: inline-flex;
   align-items: center;
   gap: 0.5rem;
-  max-width: 42rem;
+  max-width: 100%;
   margin-bottom: 1.5rem;
   padding: 0.5rem 0.75rem;
   border-radius: 6px;
@@ -414,8 +420,10 @@
   place-items: center;
   aspect-ratio: 16 / 10;
   overflow: hidden;
-  border-radius: 10px;
-  background: var(--dash-thumb-bg);
+  border-radius: 12px;
+  /* Previews are always dark (Dashboard.tsx), so the tile behind the fitted
+     image is black in both themes and the letterbox seams disappear. */
+  background: #111111;
   background-image: radial-gradient(var(--dash-dot) 1px, transparent 1px);
   background-size: 14px 14px;
   transition: filter 160ms ease;
@@ -438,7 +446,7 @@
 .dash-thumb img {
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  object-fit: contain;
 }
 
 .dash-thumb-placeholder {
@@ -522,9 +530,9 @@
   width: 330px;
   min-height: 0;
   overflow-y: auto;
-  padding: 1.25rem 1.25rem 2rem;
-  background: var(--dash-sidebar-bg);
-  border-left: 1px solid var(--dash-border);
+  padding: 0.5rem 0.5rem 2rem 0.25rem;
+  /* Blends into the dashboard background: no panel box, border or fill. */
+  background: transparent;
 }
 
 .dash-activity > h2 {
@@ -618,8 +626,6 @@
 
   .dash-sidebar {
     width: auto;
-    border-right: 0;
-    border-bottom: 1px solid var(--dash-border);
   }
 
   .dash-folders-list {

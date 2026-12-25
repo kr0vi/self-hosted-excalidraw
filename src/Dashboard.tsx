@@ -131,7 +131,7 @@ function BoardCard({ board, onOpen }: { board: BoardNode; onOpen(id: string): vo
               files: loaded.scene.files,
               mimeType: "image/png",
               maxWidthOrHeight: 560,
-              exportPadding: 24,
+              exportPadding: 72,
             });
             if (cancelled) return;
             const url = URL.createObjectURL(blob);
