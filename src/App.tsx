@@ -87,38 +87,12 @@ function afterMove(current: string, kind: Kind, from: string, to: string): strin
   return current.startsWith(from + "/") ? to + current.slice(from.length) : null;
 }
 
-/**
- * Routes the Boards sidebar's own header ✕ through the animated close. Rendered
- * *inside* the Boards `<Sidebar>`, so it hooks the close button on its ancestor
- * panel (`.sidebar.boards-sidebar`) whenever that panel mounts — never Excalidraw's
- * Library/search sidebars, which share the same classes, and never missing the
- * first load or a board switch (when no panel exists yet to query).
- */
-function BoardsSidebarCloseHook({ onClose }: { onClose(): void }) {
-  const ref = useRef<HTMLSpanElement>(null);
-  useEffect(() => {
-    const sb = ref.current?.closest<HTMLElement>(".sidebar.boards-sidebar");
-    if (!sb) return;
-    const handler = (e: MouseEvent) => {
-      if ((e.target as HTMLElement).closest(".sidebar__close")) {
-        e.preventDefault();
-        e.stopPropagation();
-        onClose();
-      }
-    };
-    sb.addEventListener("click", handler, true);
-    return () => sb.removeEventListener("click", handler, true);
-  }, [onClose]);
-  return <span ref={ref} hidden />;
-}
-
 function BoardView({ onGoDashboard }: { onGoDashboard(): void }) {
   const [tree, setTree] = useState<Tree | null>(null);
   const [session, setSession] = useState<BoardSession | null>(null);
   const [currentId, setCurrentId] = useState<string | null>(null);
   const [status, setStatus] = useState<SaveStatus>("saved");
   const [excalidraw, setExcalidraw] = useState<ExcalidrawImperativeAPI | null>(null);
-  const [docked, setDocked] = useState(() => prefs.get("boards.docked") !== "false");
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set(JSON.parse(prefs.get("boards.expanded") ?? "[]")));
   const [filter, setFilter] = useState("");
   const [fatal, setFatal] = useState<string | null>(null);
@@ -132,7 +106,6 @@ function BoardView({ onGoDashboard }: { onGoDashboard(): void }) {
   const [sidebarOpen, setSidebarOpen] = useState(() => prefs.get("boards.open") !== "false" && !isNarrow());
   const [sidebarClosing, setSidebarClosing] = useState(false);
   const [sidebarAnimateIn, setSidebarAnimateIn] = useState(false);
-  const toggleBoardsRef = useRef<() => void>(() => {});
   const closeTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const animInTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const wrapperAnimTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -273,14 +246,6 @@ function BoardView({ onGoDashboard }: { onGoDashboard(): void }) {
       excalidrawRef.current?.toggleSidebar({ name: SIDEBAR, force: false });
     }, 200);
   }, [sidebarOpen, sidebarClosing, openBoards, animateWrapper]);
-
-  useEffect(() => {
-    toggleBoardsRef.current = toggleBoards;
-  });
-
-  // The sidebar header ✕ would unmount the panel instantly; BoardsSidebarCloseHook
-  // (rendered inside the Boards sidebar) routes it through the animated close instead.
-  const closeBoardsAnimated = useCallback(() => toggleBoardsRef.current(), []);
 
   /** Open the most recently changed board, or make one if there are none. */
   const openRecent = useCallback(
@@ -489,7 +454,7 @@ function BoardView({ onGoDashboard }: { onGoDashboard(): void }) {
       <Excalidraw
         initialData={session.initialData(
           { openSidebar: sidebarOpen ? { name: SIDEBAR } : null },
-          sidebarOpen && docked && !isNarrow() ? SIDEBAR_PX : 0,
+          sidebarOpen && !isNarrow() ? SIDEBAR_PX : 0,
         )}
         excalidrawAPI={(x) => {
           session.attach(x);
@@ -579,15 +544,13 @@ function BoardView({ onGoDashboard }: { onGoDashboard(): void }) {
             <WelcomeScreen.Center.Heading>“{name}” is empty. Draw something, or ask your agent to.</WelcomeScreen.Center.Heading>
           </WelcomeScreen.Center>
         </WelcomeScreen>
+        {/* Always docked when open (the UI shifts aside for it) and no header:
+            no pin/close buttons or separator line — the panel starts directly
+            with its Dashboard row. Toggle via the top-left boards button. */}
         <Sidebar
           name={SIDEBAR}
           className={`boards-sidebar${sidebarClosing ? " is-closing" : sidebarAnimateIn ? " animate-in" : ""}`}
-          docked={docked}
-          onDock={(value) => {
-            animateWrapper();
-            setDocked(value);
-            prefs.set("boards.docked", String(value));
-          }}
+          docked
           onStateChange={(state) => {
             const open = state?.name === SIDEBAR;
             setSidebarOpen(open);
@@ -598,8 +561,6 @@ function BoardView({ onGoDashboard }: { onGoDashboard(): void }) {
             if (!isNarrow()) prefs.set("boards.open", String(open));
           }}
         >
-          <BoardsSidebarCloseHook onClose={closeBoardsAnimated} />
-          <Sidebar.Header />
           <BoardsPanel
             tree={tree}
             currentId={currentId}

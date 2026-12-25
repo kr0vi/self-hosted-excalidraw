@@ -8,7 +8,9 @@ files and directories on the server.
 ## The Boards sidebar
 
 Open it with the panel button in the top left (or `Ctrl+K`, or from the main
-menu); it opens on the left. On a wide screen it can stay docked (the pin icon).
+menu); it opens on the left, always pinned — the canvas UI shifts aside for
+it, and the same button closes it. Its top row is **Dashboard** (back to `/`),
+then search.
 
 | To | Do |
 |---|---|

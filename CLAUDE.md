@@ -54,10 +54,13 @@ bump. Do not vendor or patch the package.
   newest 50 kept. Restore = copy one back over the board.
 - **z-order is the fractional `index`.** Server-added elements get keys above the
   board's highest (`fractional-indexing`, the same library Excalidraw uses).
-- **The Boards sidebar docks left**, by CSS only (`app.css` mirrors Excalidraw's
-  right sidebar and shifts `.layer-ui__wrapper` right; the trigger is moved to
-  the top-left the same way). Do not patch the package for this. `session.ts`
-  view math (`viewFor`/`visibleArea`) assumes the left-hand space.
+- **The Boards sidebar docks left, always pinned when open**, by CSS only
+  (`app.css` mirrors Excalidraw's right sidebar (floating in its reserved
+  strip) and shifts `.layer-ui__wrapper` right; the trigger is moved to the
+  top-left the same way). No `Sidebar.Header` (no pin/close buttons or
+  separator; the panel starts with its Dashboard row and the top-left button
+  toggles it). Do not patch the package for this. `session.ts` view math
+  (`viewFor`/`visibleArea`) assumes the left-hand space.
 - **Viewport (zoom/pan) is server-side per-board state, not part of the file**:
   `data/viewports/<sha256(board id)>.viewport.json` (flat and hashed, so no
   folder name can clash with a sidecar) via `PUT /api/board/viewport`, returned
