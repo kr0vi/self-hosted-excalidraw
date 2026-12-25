@@ -5,7 +5,7 @@
 import { exportToBlob } from "@excalidraw/excalidraw";
 import type { NonDeleted } from "@excalidraw/excalidraw/element/types";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { api, boardPath, nameOf, parentOf, type Tree } from "./api";
+import { api, boardPath, nameOf, parentOf, type ServerEvent, type Tree } from "./api";
 import { BoardIcon, DashboardIcon, FolderIcon, FolderOpenIcon, FolderPlusIcon, PlusIcon, SearchIcon } from "./icons";
 import { type BoardNode, type FolderNode, buildTree, freeName, timeAgo } from "./tree";
 
@@ -52,6 +52,10 @@ function invertLightness(color: unknown): string {
   const toHex = (v: number) => Math.round((v + mm) * 255).toString(16).padStart(2, "0");
   return `#${toHex(rr)}${toHex(gg)}${toHex(bb)}`;
 }
+
+/** One live activity entry (see the SSE effect in Dashboard). Session-only:
+ *  there is no stored activity history in this app, so nothing is fabricated. */
+type ActivityItem = { key: number; boardId?: string; title: string; text: string; by?: string; at: number };
 
 function initialTheme(): "light" | "dark" {
   try {
@@ -180,11 +184,17 @@ export function Dashboard({ onOpenBoard }: { onOpenBoard(id: string): void }) {
   const [creatingFolder, setCreatingFolder] = useState(false);
   const [folderDraft, setFolderDraft] = useState("");
   const [tipVisible, setTipVisible] = useState(true);
+  const [activity, setActivity] = useState<ActivityItem[]>([]);
   const searchRef = useRef<HTMLInputElement>(null);
+  const activitySeq = useRef(0);
+  /** Board ids as of the last tree fetch: distinguishes created from edited. */
+  const knownBoardIds = useRef<Set<string> | null>(null);
 
   const refresh = useCallback(async () => {
     try {
-      setTree(await api.tree());
+      const t = await api.tree();
+      setTree(t);
+      knownBoardIds.current = new Set(t.boards.map((b) => b.id));
       setError(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -196,11 +206,55 @@ export function Dashboard({ onOpenBoard }: { onOpenBoard(id: string): void }) {
     void refresh();
   }, [refresh]);
 
-  // Keep the dashboard current while other tabs/agents change boards.
+  // Keep the dashboard current while other tabs/agents change boards, and
+  // record those changes (live only) in the Recent activity panel. Edit
+  // saves for the same board coalesce into one entry, moved to the top.
   useEffect(() => {
     const events = new EventSource("/api/events");
     let timer: ReturnType<typeof setTimeout> | undefined;
-    events.onmessage = () => {
+    const record = (e: ServerEvent) => {
+      const at = Date.now();
+      const known = knownBoardIds.current;
+      if (e.type === "board") {
+        if (known && !known.has(e.id)) {
+          known.add(e.id);
+          setActivity((prev) => [{ key: ++activitySeq.current, boardId: e.id, title: nameOf(e.id), text: "created", by: e.by === "mcp" ? "via MCP" : undefined, at }, ...prev].slice(0, 50));
+        } else {
+          setActivity((prev) => [
+            { key: ++activitySeq.current, boardId: e.id, title: nameOf(e.id), text: "edited", by: e.by === "mcp" ? "via MCP" : "in another tab", at },
+            ...prev.filter((a) => !(a.boardId === e.id && a.text === "edited")),
+          ].slice(0, 50));
+        }
+      } else if (e.type === "moved") {
+        if (e.kind === "board") {
+          known?.delete(e.from);
+          known?.add(e.to);
+        }
+        setActivity((prev) =>
+          [
+            {
+              key: ++activitySeq.current,
+              boardId: e.kind === "board" ? e.to : undefined,
+              title: nameOf(e.to),
+              text: e.kind === "board" ? (parentOf(e.from) === parentOf(e.to) ? "renamed" : "moved") : "folder moved",
+              at,
+            },
+            ...prev,
+          ].slice(0, 50),
+        );
+      } else if (e.type === "deleted") {
+        if (e.kind === "board") known?.delete(e.id);
+        setActivity((prev) =>
+          [{ key: ++activitySeq.current, title: nameOf(e.id), text: e.kind === "board" ? "deleted" : "folder deleted", at }, ...prev].slice(0, 50),
+        );
+      }
+    };
+    events.onmessage = (msg) => {
+      try {
+        record(JSON.parse(msg.data) as ServerEvent);
+      } catch {
+        // not an activity event we understand: the refresh below still runs
+      }
       clearTimeout(timer);
       timer = setTimeout(() => void refresh(), 400);
     };
@@ -263,6 +317,21 @@ export function Dashboard({ onOpenBoard }: { onOpenBoard(id: string): void }) {
   const byUpdatedDesc = useMemo(() => [...boards].sort((a, b) => b.updated - a.updated), [boards]);
   const folders = useMemo(() => (root ? flattenFolders(root) : []), [root]);
   const folderBoards = useMemo(() => (root && selectedFolder ? subtreeBoards(root, selectedFolder) : []), [root, selectedFolder]);
+
+  const activityGroups = useMemo(() => {
+    const groups = new Map<string, { label: string; items: ActivityItem[] }>();
+    const today = new Date().toDateString();
+    const yesterday = new Date(Date.now() - 86_400_000).toDateString();
+    for (const a of activity) {
+      const d = new Date(a.at);
+      const key = d.toDateString();
+      const label = key === today ? "Today" : key === yesterday ? "Yesterday" : d.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
+      const group = groups.get(key) ?? { label, items: [] };
+      group.items.push(a);
+      groups.set(key, group);
+    }
+    return [...groups.values()];
+  }, [activity]);
 
   const needle = query.trim().toLowerCase();
   const results = useMemo(
@@ -439,6 +508,32 @@ export function Dashboard({ onOpenBoard }: { onOpenBoard(id: string): void }) {
           </>
         )}
       </main>
+
+      <aside className="dash-activity" aria-label="Recent activity">
+        <h2>Recent activity</h2>
+        {activityGroups.length === 0 ? (
+          <p className="dash-activity-empty">Nothing yet — board changes made while this page is open will show up here.</p>
+        ) : (
+          activityGroups.map((g) => (
+            <div className="dash-activity-group" key={g.label}>
+              <h3>{g.label}</h3>
+              <div className="dash-activity-list">
+                {g.items.map((a) => (
+                  <div className="dash-activity-item" key={a.key}>
+                    <p className="dash-activity-text">
+                      <span className="dash-activity-title">{a.title}</span> {a.text}
+                    </p>
+                    <p className="dash-activity-meta">
+                      {a.by ? `${a.by} · ` : ""}
+                      {timeAgo(a.at)}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            </div>
+          ))
+        )}
+      </aside>
     </div>
   );
 }
