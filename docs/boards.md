@@ -24,9 +24,7 @@ then search.
 
 The app starts at `/`, the dashboard: every board as a card (with a generated
 thumbnail) in one **Recently modified** section, newest first; picking a folder
-in the dashboard sidebar narrows it to that folder. A Recent activity panel
-shows board changes happening while the dashboard is open (live only — there
-is no stored history). Click a card to open that
+in the dashboard sidebar narrows it to that folder. Click a card to open that
 board (at `/b/<folder>/<board>`); the **Dashboard** row at the top of the Boards
 sidebar takes you back. A board URL opened directly (bookmark, MCP link) loads
 that board as before.

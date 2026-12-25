@@ -11,9 +11,7 @@ bump. Do not vendor or patch the package.
 
 - `src/` — the web app (Vite + React). Routes: `/` is the dashboard
   (`Dashboard.tsx`: every board as a card with an `exportToBlob` thumbnail in
-  one Recently modified section, newest first; sidebar folders filter it; a
-  Recent activity panel shows SSE board events live while open — no stored
-  history, nothing fabricated);
+  one Recently modified section, newest first; sidebar folders filter it);
   `/b/...` is `BoardView` in `App.tsx`, which mounts
   `<Excalidraw>` **once**; switching boards swaps the scene in place inside
   the same editor (`BoardSession.loadIntoEditor`: `updateScene` +
