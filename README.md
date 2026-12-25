@@ -61,40 +61,6 @@ npm run dev
 
 More in [docs/boards.md](docs/boards.md).
 
-## Let your agent draw
-
-![An agent draws a checkout flow on an open board, then adds a cache and recolours a box](docs/images/agent-live.gif)
-
-Add the MCP server to your client. For Claude Code:
-
-```sh
-claude mcp add --transport http excalidraw http://localhost:3000/mcp
-```
-
-For Cursor, VS Code and others, see [docs/mcp.md](docs/mcp.md#connect-a-client). Then ask:
-
-> *Draw our checkout flow on a new board "Architecture/Checkout flow".*
-
-| Tools | What they do |
-|---|---|
-| `list_boards`, `read_board` | See which boards exist and what is on one |
-| `create_board`, `add_elements` | Draw: shapes with labels, arrows that attach to shapes |
-| `update_elements`, `delete_elements` | Move, restyle, relabel or remove elements |
-| `search_library` | Find icons in your library (AWS, system design, …) to place by name |
-| `move_board`, `drawing_guide` | Rename or move a board; the format guide agents read first |
-
-Agents send ordinary Excalidraw elements with two shortcuts: a `label` on any shape, and arrows that name the shapes they connect. The server routes and binds them, using Excalidraw's own converter:
-
-```json
-[
-  { "type": "rectangle", "id": "api", "x": 0, "y": 0, "width": 180, "height": 80, "label": "Orders API" },
-  { "type": "ellipse", "id": "db", "x": 300, "y": 0, "width": 160, "height": 80, "label": "Postgres" },
-  { "type": "arrow", "start": { "id": "api" }, "end": { "id": "db" }, "label": "insert" }
-]
-```
-
-More in [docs/mcp.md](docs/mcp.md).
-
 ## Configuration
 
 | Variable | Default | What it does |
