@@ -2,7 +2,8 @@
 // to rename, drag onto a folder to move, ⋯ or right-click for everything else.
 import { type DragEvent, type MouseEvent, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { type Kind, type Tree, nameOf, parentOf } from "./api";
+import { api, type Kind, type Tree, nameOf, parentOf } from "./api";
+import { boardThumbnail } from "./thumbnail";
 import { BoardIcon, ChevronIcon, DashboardIcon, FolderIcon, FolderOpenIcon, FolderPlusIcon, MoreIcon, MoveIcon, PencilIcon, PlusIcon, SearchIcon, TrashIcon } from "./icons";
 import { type FolderNode, buildTree, freeName, timeAgo } from "./tree";
 
@@ -57,6 +58,49 @@ function findFolder(root: FolderNode, id: string): FolderNode {
     if (id.startsWith(f.id + "/")) return findFolder(f, id);
   }
   return root;
+}
+
+/** A board row's dark preview thumbnail, generated lazily like the dashboard's.
+ *  The dot marks the currently open board. */
+function BoardThumb({ boardId, active }: { boardId: string; active: boolean }) {
+  const [thumb, setThumb] = useState<string | null>(null);
+  const ref = useRef<HTMLSpanElement>(null);
+  const urlRef = useRef<string | null>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    let cancelled = false;
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (!entries[0].isIntersecting) return;
+        io.disconnect();
+        void (async () => {
+          try {
+            const loaded = await api.board(boardId);
+            const url = await boardThumbnail(loaded.scene);
+            if (!url || cancelled) return;
+            urlRef.current = url;
+            setThumb(url);
+          } catch {
+            // placeholder tile stays
+          }
+        })();
+      },
+      { rootMargin: "120px" },
+    );
+    io.observe(el);
+    return () => {
+      cancelled = true;
+      io.disconnect();
+      if (urlRef.current) URL.revokeObjectURL(urlRef.current);
+    };
+  }, [boardId]);
+  return (
+    <span ref={ref} className="bp-thumb">
+      {thumb ? <img src={thumb} alt="" /> : BoardIcon}
+      {active && <span className="bp-thumb-dot" aria-hidden="true" />}
+    </span>
+  );
 }
 
 function NameInput({ depth, icon, initial, onDone, board = false }: { depth: number; icon: ReactNode; initial: string; onDone(name: string): void; board?: boolean }) {
@@ -298,7 +342,7 @@ export function BoardsPanel({ tree, currentId, expanded, onExpand, filter, onFil
         {...drop(opts.dropFolder)}
       >
         <span className={`bp-chevron${opts.open ? " is-open" : ""}`}>{opts.chevron && ChevronIcon}</span>
-        {opts.board ? <span className="bp-thumb">{opts.icon}</span> : <span className="bp-icon">{opts.icon}</span>}
+        {opts.board ? <BoardThumb boardId={entry.id} active={active} /> : <span className="bp-icon">{opts.icon}</span>}
         <span className="bp-rowtext">
           <span className="bp-name">{opts.label}</span>
           {opts.sub && <span className="bp-sub">{opts.sub}</span>}
