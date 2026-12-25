@@ -352,10 +352,6 @@ export function Dashboard({ onOpenBoard }: { onOpenBoard(id: string): void }) {
   return (
     <div className="dashboard" data-theme={theme}>
       <aside className="dash-sidebar">
-        <div className="dash-brand">
-          <span className="dash-brand-tile">{DashboardIcon}</span>
-          <span className="dash-brand-name">Boards</span>
-        </div>
         <div className="dash-searchrow">
           <label className="dash-search">
             {SearchIcon}

@@ -2,7 +2,7 @@
    carries its own palette, keyed off the same saved theme preference. */
 
 .dashboard {
-  --dash-font: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --dash-font: "Inter Variable", Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   display: flex;
   gap: 12px;
   box-sizing: border-box;
@@ -76,30 +76,8 @@
   background: var(--dash-sidebar-bg);
 }
 
-.dash-brand {
-  display: flex;
-  align-items: center;
-  gap: 0.625rem;
-  padding: 1rem 1rem 0.5rem;
-}
-
-.dash-brand-tile {
-  display: grid;
-  place-items: center;
-  width: 2rem;
-  height: 2rem;
-  border-radius: 0.5rem;
-  background: var(--dash-accent);
-  color: var(--dash-on-accent);
-}
-
-.dash-brand-name {
-  font-size: 1rem;
-  font-weight: 700;
-}
-
 .dash-searchrow {
-  padding: 0.5rem 1rem 0.75rem;
+  padding: 1rem 1rem 0.75rem;
 }
 
 .dash-search {
@@ -432,15 +410,16 @@
 .dash-card:hover .dash-thumb,
 .dash-card:focus-visible .dash-thumb {
   filter: brightness(1.07);
+  outline: 2px solid var(--dash-accent);
+  outline-offset: 0;
+}
+
+.dash-card:hover .dash-card-name {
+  color: var(--dash-accent);
 }
 
 .dash-card:focus-visible {
   outline: none;
-}
-
-.dash-card:focus-visible .dash-thumb {
-  outline: 2px solid var(--dash-accent);
-  outline-offset: 2px;
 }
 
 .dash-thumb img {
@@ -479,6 +458,7 @@
   overflow: hidden;
   font-size: 0.875rem;
   font-weight: 500;
+  transition: color 160ms ease;
   text-overflow: ellipsis;
   white-space: nowrap;
 }

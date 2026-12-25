@@ -175,6 +175,9 @@ body {
   border: 1px solid var(--sidebar-border-color);
   border-radius: 14px;
   box-shadow: var(--shadow-island);
+  /* Inter for the sidebar UI (dashboard likewise); canvas fonts unchanged. */
+  --ui-font: "Inter Variable", Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-family: var(--ui-font);
 }
 
 /* Smooth open/close (App plays the exit slide before unmounting; the entry
@@ -276,13 +279,6 @@ body {
 }
 
 /* ---------- boards sidebar ---------- */
-
-.bp-title {
-  font-family: var(--ui-font);
-  font-weight: 600;
-  font-size: 1rem;
-  color: var(--color-on-surface);
-}
 
 .bp {
   display: flex;

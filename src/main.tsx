@@ -1,4 +1,5 @@
 import { createRoot } from "react-dom/client";
+import "@fontsource-variable/inter";
 import "@excalidraw/excalidraw/index.css";
 import "./app.css";
 import "./dashboard.css";

@@ -599,9 +599,7 @@ function BoardView({ onGoDashboard }: { onGoDashboard(): void }) {
           }}
         >
           <BoardsSidebarCloseHook onClose={closeBoardsAnimated} />
-          <Sidebar.Header>
-            <div className="bp-title">Boards</div>
-          </Sidebar.Header>
+          <Sidebar.Header />
           <BoardsPanel
             tree={tree}
             currentId={currentId}
